@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  overscroll-behavior: none;
+}
+
+/* 픽셀 아트 느낌: placeholder/스프라이트 확대 시 흐려지지 않도록 */
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* 어드민 공용 컨트롤 */
+@layer components {
+  .inp {
+    @apply w-full rounded border border-white/15 bg-neutral-800 px-2 py-1 text-sm text-white outline-none focus:border-brand;
+  }
+  .btn-primary {
+    @apply rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply rounded bg-white/10 px-2 py-1 text-xs text-white transition hover:bg-white/20;
+  }
+  .btn-xs {
+    @apply rounded bg-white/10 px-1.5 py-0.5 text-xs text-white transition hover:bg-white/20;
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "알로스타 — 별빛 숲",
+  "short_name": "알로스타",
+  "description": "픽셀 비주얼 노벨 헬스케어 스토리 프로토타입",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0c12",
+  "theme_color": "#0c0c12",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

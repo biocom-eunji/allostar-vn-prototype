@@ -79,12 +79,50 @@ npm run dev
 새 대륙(소리/온도 등)도 같은 스키마로 동작하며, 미션 `type` 은 자유 문자열입니다 —
 프론트에서 미정의 타입은 일반 mock 카드로 폴백됩니다.
 
-## Vercel 배포
+## GitHub 푸시 & Vercel 배포 (폰 테스트용)
 
-1. 이 저장소를 Vercel에 import (Framework: Vite 자동 감지, `vercel.json` 포함).
-2. Vercel **Environment Variables** 에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 추가.
-   - 비워두면 배포본도 로컬 시드로 동작합니다.
-3. 배포. `vercel.json` 의 rewrite 로 `/play/...`, `/admin` 새로고침도 정상 동작합니다.
+### 1) GitHub 푸시
+
+```bash
+# (최초 1회) GitHub에서 빈 private 레포 생성 후
+git remote add origin https://github.com/<USER>/<REPO>.git
+git push -u origin main
+```
+
+> `.env` 는 `.gitignore` 에 의해 절대 올라가지 않습니다. 푸시 전 `git status` 로 확인하세요.
+
+### 2) Vercel 연결
+
+1. [vercel.com](https://vercel.com) 로그인 → **New Project** → 위 GitHub 레포 **Import**.
+2. Framework: **Vite** 자동 감지 / Build `npm run build` / Output `dist` (기본값 그대로).
+
+### 3) Vercel 환경변수 (가장 중요)
+
+Project → **Settings → Environment Variables** 에 추가 (Production + Preview 모두):
+
+```
+VITE_SUPABASE_URL=https://<프로젝트>.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable/anon 키>
+```
+
+> 환경변수는 **빌드 시점에 주입**되므로, 추가/변경 후 반드시 **Redeploy** 해야 반영됩니다.
+> 비워두면 배포본도 로컬 시드로 동작(콘텐츠 읽기 전용, 어드민 불가).
+
+### 4) Supabase 도메인 등록
+
+Supabase → **Authentication → URL Configuration**:
+- **Site URL**: `https://<배포도메인>.vercel.app`
+- **Redirect URLs**: 같은 도메인 추가
+
+> 안 하면 배포 환경에서 어드민 로그인/세션이 실패할 수 있습니다.
+
+### 5) 폰 테스트
+
+- Vercel이 준 URL을 휴대폰 브라우저로 접속 → `/` 에서 1-1 진행.
+- 홈 화면 추가: 브라우저 공유 → "홈 화면에 추가" (최소 PWA manifest 포함).
+- 어드민(`/admin`)도 폰에서 열리지만 편집은 데스크톱 권장.
+
+> SPA 라우팅: `vercel.json` 의 rewrite 로 `/play/...`, `/admin` 새로고침도 404 없이 동작합니다.
 
 ## 프로젝트 구조
 

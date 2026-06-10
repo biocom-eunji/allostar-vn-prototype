@@ -18,6 +18,7 @@ import {
 } from '../lib/adminApi'
 import { useAuth } from '../admin/useAuth'
 import { StageEditor } from '../admin/StageEditor'
+import type { ExportScope } from '../admin/exportExcel'
 
 export function AdminPage() {
   const { session, ready, signIn, signOut } = useAuth()
@@ -231,6 +232,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
         <h1 className="text-base font-bold">알로스타 어드민</h1>
         <div className="flex items-center gap-3 text-sm">
+          <ExcelExport selCont={selCont} selChap={selChap} onError={setErr} />
           <Link className="text-white/60 underline" to="/">
             유저 앱
           </Link>
@@ -332,6 +334,66 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// 엑셀 다운로드 — 범위 선택(전체/현재 대륙/현재 챕터) + 버튼
+function ExcelExport({
+  selCont,
+  selChap,
+  onError,
+}: {
+  selCont: Continent | null
+  selChap: Chapter | null
+  onError: (m: string) => void
+}) {
+  const [scopeKind, setScopeKind] = useState<'all' | 'continent' | 'chapter'>('all')
+  const [busy, setBusy] = useState(false)
+
+  // 선택 해제되면 범위를 전체로 되돌림
+  const effectiveKind =
+    (scopeKind === 'continent' && !selCont) || (scopeKind === 'chapter' && !selChap)
+      ? 'all'
+      : scopeKind
+
+  async function download() {
+    setBusy(true)
+    try {
+      let scope: ExportScope
+      if (effectiveKind === 'continent' && selCont) scope = { kind: 'continent', continentId: selCont.id }
+      else if (effectiveKind === 'chapter' && selChap) scope = { kind: 'chapter', chapterId: selChap.id }
+      else scope = { kind: 'all' }
+      // xlsx는 무거우므로 클릭 시점에만 동적 로드(코드 스플리팅)
+      const { exportStoryExcel } = await import('../admin/exportExcel')
+      const n = await exportStoryExcel(scope)
+      if (n === 0) onError('내보낼 페이지가 없습니다.')
+    } catch (e) {
+      onError(`엑셀 내보내기 실패: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <select
+        className="rounded border border-white/15 bg-neutral-800 px-1.5 py-1 text-xs text-white"
+        value={effectiveKind}
+        onChange={(e) => setScopeKind(e.target.value as typeof scopeKind)}
+        title="내보낼 범위"
+      >
+        <option value="all">전체</option>
+        <option value="continent" disabled={!selCont}>
+          현재 대륙{selCont ? ` (${selCont.title})` : ''}
+        </option>
+        <option value="chapter" disabled={!selChap}>
+          현재 챕터{selChap ? ` (${selChap.title})` : ''}
+        </option>
+      </select>
+      <button className="btn-sm whitespace-nowrap" onClick={download} disabled={busy}>
+        {busy ? '생성 중…' : '⬇ 엑셀'}
+      </button>
     </div>
   )
 }

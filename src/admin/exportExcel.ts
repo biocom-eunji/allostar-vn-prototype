@@ -1,0 +1,156 @@
+import * as XLSX from 'xlsx-js-style'
+import { supabase } from '../lib/supabase'
+import type { Chapter, Continent, Page, Stage } from '../lib/types'
+
+export type ExportScope =
+  | { kind: 'all' }
+  | { kind: 'continent'; continentId: string }
+  | { kind: 'chapter'; chapterId: string }
+
+const HEADERS = [
+  '대륙',
+  '챕터',
+  '스테이지 한글명',
+  '스테이지 영어명',
+  '순서',
+  '구간',
+  '페이지 순서',
+  '화자',
+  '대사',
+  '배경 이미지명',
+  '왼쪽 이미지명',
+  '가운데 이미지명',
+  '오른쪽 이미지명',
+]
+
+function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
+  return page.characters?.find((c) => c.position === pos)?.asset_key ?? ''
+}
+
+async function fetchAll() {
+  if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.')
+  const [c, ch, st, pg] = await Promise.all([
+    supabase.from('continents').select('*').order('order_index'),
+    supabase.from('chapters').select('*').order('order_index'),
+    supabase.from('stages').select('*').order('order_index'),
+    supabase.from('pages').select('*'),
+  ])
+  for (const r of [c, ch, st, pg]) if (r.error) throw r.error
+  return {
+    continents: (c.data ?? []) as Continent[],
+    chapters: (ch.data ?? []) as Chapter[],
+    stages: (st.data ?? []) as Stage[],
+    pages: (pg.data ?? []) as Page[],
+  }
+}
+
+// 범위에 맞춰 행을 평탄화: 대륙 → 챕터 → 스테이지(order) → 구간(진입 먼저) → 페이지 순서
+function buildRows(
+  data: Awaited<ReturnType<typeof fetchAll>>,
+  scope: ExportScope,
+): (string | number)[][] {
+  const rows: (string | number)[][] = []
+
+  const continents = [...data.continents].sort((a, b) => a.order_index - b.order_index)
+  for (const cont of continents) {
+    const chapters = data.chapters
+      .filter((ch) => ch.continent_id === cont.id)
+      .sort((a, b) => a.order_index - b.order_index)
+    for (const ch of chapters) {
+      // 범위 필터
+      if (scope.kind === 'continent' && cont.id !== scope.continentId) continue
+      if (scope.kind === 'chapter' && ch.id !== scope.chapterId) continue
+
+      const stages = data.stages
+        .filter((s) => s.chapter_id === ch.id)
+        .sort((a, b) => a.order_index - b.order_index)
+      for (const st of stages) {
+        const pages = data.pages
+          .filter((p) => p.stage_id === st.id)
+          .sort((a, b) => {
+            if (a.phase !== b.phase) return a.phase === 'intro' ? -1 : 1
+            return a.order_index - b.order_index
+          })
+        for (const p of pages) {
+          rows.push([
+            cont.title ?? '',
+            ch.title ?? '',
+            st.title ?? '',
+            st.slug ?? '',
+            st.order_index ?? '',
+            p.phase === 'intro' ? '진입' : '완료',
+            p.order_index ?? '',
+            p.speaker && p.speaker.trim() ? p.speaker : '나레이션',
+            (p.lines ?? []).join('\n'),
+            p.background_key ?? '',
+            charKey(p, 'left'),
+            charKey(p, 'center'),
+            charKey(p, 'right'),
+          ])
+        }
+      }
+    }
+  }
+  return rows
+}
+
+function todayStamp(): string {
+  // YYYYMMDD (로컬 기준)
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+}
+
+export async function exportStoryExcel(scope: ExportScope): Promise<number> {
+  const data = await fetchAll()
+  const rows = buildRows(data, scope)
+  const aoa = [HEADERS, ...rows]
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+
+  // 열 너비 (대사 컬럼 넓게)
+  ws['!cols'] = [
+    { wch: 12 }, // 대륙
+    { wch: 16 }, // 챕터
+    { wch: 18 }, // 스테이지 한글명
+    { wch: 18 }, // 스테이지 영어명
+    { wch: 6 }, // 순서
+    { wch: 6 }, // 구간
+    { wch: 8 }, // 페이지 순서
+    { wch: 10 }, // 화자
+    { wch: 60 }, // 대사
+    { wch: 18 }, // 배경
+    { wch: 16 }, // 왼쪽
+    { wch: 16 }, // 가운데
+    { wch: 16 }, // 오른쪽
+  ]
+
+  const range = XLSX.utils.decode_range(ws['!ref'] as string)
+  const DASA_COL = 8 // I열(대사) 0-based
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const addr = XLSX.utils.encode_cell({ r: R, c: C })
+      const cell = ws[addr]
+      if (!cell) continue
+      if (R === 0) {
+        // 헤더: 굵게 + 가운데
+        cell.s = {
+          font: { bold: true },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          fill: { fgColor: { rgb: 'F0F0F0' } },
+        }
+      } else {
+        cell.s = {
+          alignment: {
+            vertical: 'top',
+            wrapText: C === DASA_COL, // 대사 셀만 줄바꿈
+          },
+        }
+      }
+    }
+  }
+
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, '스토리')
+  XLSX.writeFile(wb, `알로스타_스토리_export_${todayStamp()}.xlsx`)
+  return rows.length
+}

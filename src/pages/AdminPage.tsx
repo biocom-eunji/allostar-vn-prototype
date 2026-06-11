@@ -115,6 +115,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   const [bgKeys, setBgKeys] = useState<string[]>([])
   const [charKeys, setCharKeys] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
+  const [importNonce, setImportNonce] = useState(0) // import 후 열린 에디터 강제 리로드
 
   const refreshAssets = useCallback(async () => {
     try {
@@ -163,6 +164,14 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
 
   async function reloadStages() {
     if (selChap) setStages(await listStages(selChap.id))
+  }
+
+  // import 후 트리 전체 + 열린 에디터 갱신
+  async function refreshAfterImport() {
+    await refreshContinents()
+    if (selCont) setChapters(await listChapters(selCont.id))
+    if (selChap) setStages(await listStages(selChap.id))
+    setImportNonce((n) => n + 1)
   }
 
   // ── 생성 핸들러 ──
@@ -232,6 +241,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
         <h1 className="text-base font-bold">알로스타 어드민</h1>
         <div className="flex items-center gap-3 text-sm">
+          <ExcelImport onDone={refreshAfterImport} onError={setErr} />
           <ExcelExport selCont={selCont} selChap={selChap} onError={setErr} />
           <Link className="text-white/60 underline" to="/">
             유저 앱
@@ -320,7 +330,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         {/* 편집 영역 — StageEditor가 가운데+오른쪽 2개 컬럼을 직접 렌더 */}
         {selStage && selChap && selCont ? (
           <StageEditor
-            key={selStage.id}
+            key={`${selStage.id}-${importNonce}`}
             continent={selCont}
             chapter={selChap}
             stage={selStage}
@@ -395,6 +405,60 @@ function ExcelExport({
         {busy ? '생성 중…' : '⬇ 엑셀'}
       </button>
     </div>
+  )
+}
+
+// 엑셀 업로드(import) — 다운로드 양식 그대로 업로드하면 스토리에 병합 반영
+function ExcelImport({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false)
+
+  async function onFile(file: File) {
+    setBusy(true)
+    try {
+      const { parseStoryExcel, applyStoryImport } = await import('../admin/importExcel')
+      const { stages, totalPages } = await parseStoryExcel(file)
+      if (stages.length === 0) {
+        onError('업로드할 데이터가 없습니다.')
+        return
+      }
+      const ok = confirm(
+        `엑셀을 스토리에 반영합니다 (병합 모드).\n\n` +
+          `· 스테이지 ${stages.length}개 / 페이지 ${totalPages}개\n` +
+          `· 같은 slug의 스테이지는 페이지가 파일 내용으로 교체됩니다\n` +
+          `· 파일에 없는 기존 콘텐츠는 그대로 유지됩니다\n\n` +
+          `계속할까요?`,
+      )
+      if (!ok) return
+      const s = await applyStoryImport(stages)
+      onDone()
+      alert(
+        `반영 완료 ✓\n` +
+          `대륙 +${s.continentsCreated} · 챕터 +${s.chaptersCreated}\n` +
+          `스테이지 신규 ${s.stagesCreated} · 수정 ${s.stagesUpdated}\n` +
+          `페이지 ${s.pagesWritten}개`,
+      )
+    } catch (e) {
+      onError(`엑셀 업로드 실패: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <label className="btn-sm cursor-pointer whitespace-nowrap" title="다운로드 양식 그대로 업로드">
+      {busy ? '반영 중…' : '⬆ 엑셀'}
+      <input
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        disabled={busy}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = '' // 같은 파일 재업로드 가능하도록 리셋
+          if (f) onFile(f)
+        }}
+      />
+    </label>
   )
 }
 

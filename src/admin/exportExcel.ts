@@ -7,6 +7,7 @@ export type ExportScope =
   | { kind: 'continent'; continentId: string }
   | { kind: 'chapter'; chapterId: string }
 
+// 컬럼 순서는 import(importExcel.ts)와 1:1 대응해야 한다.
 const HEADERS = [
   '대륙',
   '챕터',
@@ -21,6 +22,10 @@ const HEADERS = [
   '왼쪽 이미지명',
   '가운데 이미지명',
   '오른쪽 이미지명',
+  '미션 type',
+  '미션 color',
+  '미션 label',
+  '미션 cta',
 ]
 
 function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
@@ -86,6 +91,11 @@ function buildRows(
             charKey(p, 'left'),
             charKey(p, 'center'),
             charKey(p, 'right'),
+            // 미션은 스테이지 단위 — 그 스테이지의 모든 행에 동일하게 채운다
+            st.mission?.type ?? '',
+            st.mission?.color ?? '',
+            st.mission?.label ?? '',
+            st.mission?.cta ?? '',
           ])
         }
       }
@@ -122,6 +132,10 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
     { wch: 16 }, // 왼쪽
     { wch: 16 }, // 가운데
     { wch: 16 }, // 오른쪽
+    { wch: 16 }, // 미션 type
+    { wch: 10 }, // 미션 color
+    { wch: 30 }, // 미션 label
+    { wch: 10 }, // 미션 cta
   ]
 
   const range = XLSX.utils.decode_range(ws['!ref'] as string)

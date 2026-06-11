@@ -18,6 +18,7 @@ import {
 } from '../lib/adminApi'
 import { useAuth } from '../admin/useAuth'
 import { StageEditor } from '../admin/StageEditor'
+import { ChapterOpeningEditor } from '../admin/ChapterOpeningEditor'
 import type { ExportScope } from '../admin/exportExcel'
 
 export function AdminPage() {
@@ -116,6 +117,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   const [charKeys, setCharKeys] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [importNonce, setImportNonce] = useState(0) // import 후 열린 에디터 강제 리로드
+  const [editingOpening, setEditingOpening] = useState(false) // 챕터 오프닝 편집 모드
 
   const refreshAssets = useCallback(async () => {
     try {
@@ -164,6 +166,22 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
 
   async function reloadStages() {
     if (selChap) setStages(await listStages(selChap.id))
+  }
+
+  // 챕터 변경 시 오프닝 편집 모드 해제
+  useEffect(() => {
+    setEditingOpening(false)
+  }, [selChap?.id])
+
+  // 오프닝 저장 후 챕터 목록 갱신 + 선택 챕터 객체 최신화
+  async function reloadChapters() {
+    if (!selCont) return
+    const chs = await listChapters(selCont.id)
+    setChapters(chs)
+    if (selChap) {
+      const updated = chs.find((c) => c.id === selChap.id)
+      if (updated) setSelChap(updated)
+    }
   }
 
   // import 후 트리 전체 + 열린 에디터 갱신
@@ -301,6 +319,23 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
             />
           )}
           {selChap && (
+            <button
+              className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${
+                editingOpening
+                  ? 'border-brand bg-brand/15 text-brand'
+                  : 'border-white/10 bg-neutral-900 text-white/80 hover:border-brand/50'
+              }`}
+              onClick={() => setEditingOpening((v) => !v)}
+            >
+              🎬 챕터 오프닝 편집
+              {(selChap.opening ?? []).length > 0 && (
+                <span className="ml-1 text-xs text-white/40">
+                  ({(selChap.opening ?? []).length}장)
+                </span>
+              )}
+            </button>
+          )}
+          {selChap && (
             <TreeBlock
               title="스테이지"
               onAdd={addStage}
@@ -327,8 +362,16 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
           />
         </aside>
 
-        {/* 편집 영역 — StageEditor가 가운데+오른쪽 2개 컬럼을 직접 렌더 */}
-        {selStage && selChap && selCont ? (
+        {/* 편집 영역 — 오프닝 편집 / 스테이지 편집 (각자 가운데+오른쪽 2컬럼 렌더) */}
+        {editingOpening && selChap ? (
+          <ChapterOpeningEditor
+            key={selChap.id}
+            chapter={selChap}
+            bgKeys={bgKeys}
+            onClose={() => setEditingOpening(false)}
+            onSaved={reloadChapters}
+          />
+        ) : selStage && selChap && selCont ? (
           <StageEditor
             key={`${selStage.id}-${importNonce}`}
             continent={selCont}

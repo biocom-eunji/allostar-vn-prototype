@@ -13,9 +13,11 @@ type Props = {
   preview?: boolean
   // 미리보기에서 특정 섹션부터 시작
   initialSection?: FlowSection
+  // 있으면 좌상단에 "목록" 버튼 표시 (유저 앱 전용, 어드민 미리보기는 미전달)
+  onHome?: () => void
 }
 
-export function VisualNovel({ bundle, onNext, preview, initialSection }: Props) {
+export function VisualNovel({ bundle, onNext, preview, initialSection, onHome }: Props) {
   const { state, advance, completeMission } = useStageFlow(bundle, initialSection)
   // 스테이지 진입 페이드
   const [entered, setEntered] = useState(false)
@@ -39,10 +41,21 @@ export function VisualNovel({ bundle, onNext, preview, initialSection }: Props) 
     >
       <StageView backgroundKey={state.backgroundKey} characters={state.characters} />
 
-      {/* 상단 스테이지 타이틀 */}
+      {/* 상단 바: (옵션) 목록 버튼 + 스테이지 타이틀 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-3 text-xs text-white/70">
+        {onHome && (
+          <button
+            className="pointer-events-auto rounded bg-black/50 px-2 py-1 font-semibold text-white/90 transition hover:bg-black/70"
+            onClick={(e) => {
+              e.stopPropagation()
+              onHome()
+            }}
+          >
+            ≡ 목록
+          </button>
+        )}
         <span className="rounded bg-black/50 px-2 py-1">{bundle.continent.title}</span>
-        <span className="rounded bg-black/50 px-2 py-1">{bundle.stage.title}</span>
+        <span className="truncate rounded bg-black/50 px-2 py-1">{bundle.stage.title}</span>
       </div>
 
       {/* 대화 / 미션 / 종료 */}

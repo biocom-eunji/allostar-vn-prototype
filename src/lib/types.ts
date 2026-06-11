@@ -35,6 +35,12 @@ export type Stage = {
   mission: Mission | null
 }
 
+// 챕터 오프닝 슬라이드 (웹툰식 — 이미지 1장 + 나래이션, 탭으로 전환)
+export type OpeningSlide = {
+  background_key: string
+  text: string
+}
+
 export type Chapter = {
   id: string
   continent_id: string
@@ -42,6 +48,7 @@ export type Chapter = {
   title: string
   order_index: number
   is_free: boolean
+  opening: OpeningSlide[] // 빈 배열이면 오프닝 없음
 }
 
 export type Continent = {
@@ -60,4 +67,6 @@ export type StageBundle = {
   pages: Page[] // phase + order_index 정렬됨
   nextStageSlug: string | null // 다음 스테이지 slug (없으면 대륙/스토리 끝)
   nextStageTitle: string | null
+  // 다음 스테이지가 '다른 챕터의 첫 스테이지'이고 그 챕터에 오프닝이 있으면 그 챕터 id
+  nextChapterOpeningId: string | null
 }

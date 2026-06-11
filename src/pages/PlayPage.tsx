@@ -46,8 +46,11 @@ export function PlayPage() {
         <VisualNovel
           key={bundle.stage.id}
           bundle={bundle}
+          onHome={() => navigate('/')}
           onNext={(nextSlug) => {
-            if (nextSlug) navigate(`/play/${nextSlug}`)
+            // 다음이 새 챕터(오프닝 있음)면 오프닝 먼저 재생
+            if (bundle.nextChapterOpeningId) navigate(`/opening/${bundle.nextChapterOpeningId}`)
+            else if (nextSlug) navigate(`/play/${nextSlug}`)
             else navigate('/')
           }}
         />

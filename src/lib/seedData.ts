@@ -21,6 +21,21 @@ export const chapters: Chapter[] = [
     title: 'Ch.1 별빛 숲 입구',
     order_index: 1,
     is_free: true,
+    // 챕터 오프닝 (웹툰식 — 탭으로 한 장씩)
+    opening: [
+      {
+        background_key: 'bg/ashen_hill',
+        text: '오래전, 알로스타의 하늘에서 별이 색을 잃었다.',
+      },
+      {
+        background_key: 'bg/ashen_hill_indigo',
+        text: '세상은 잿빛으로 잠겼고, 사람들은 색의 이름조차 잊어갔다.',
+      },
+      {
+        background_key: 'bg/ashen_hill_bloom',
+        text: '그러나 어딘가에, 잃어버린 색을 줍는 여행자가 있다고 했다. — 이제, 그 여정이 시작된다.',
+      },
+    ],
   },
 ]
 

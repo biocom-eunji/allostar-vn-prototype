@@ -82,6 +82,15 @@ export async function upsertChapter(c: Partial<Chapter>): Promise<Chapter> {
   if (error) throw error
   return data as Chapter
 }
+
+// 챕터 오프닝(슬라이드 배열)만 업데이트
+export async function updateChapterOpening(
+  chapterId: string,
+  opening: import('./types').OpeningSlide[],
+): Promise<void> {
+  const { error } = await db().from('chapters').update({ opening }).eq('id', chapterId)
+  if (error) throw error
+}
 export async function deleteChapter(id: string) {
   const { error } = await db().from('chapters').delete().eq('id', id)
   if (error) throw error

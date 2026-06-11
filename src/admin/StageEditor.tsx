@@ -222,6 +222,7 @@ export function StageEditor({
       pages: [...toPages('intro'), ...toPages('outro')],
       nextStageSlug: null,
       nextStageTitle: null,
+      nextChapterOpeningId: null,
     }
   }, [pages, mission, title, slug, continent, chapter, stage])
 

@@ -26,6 +26,7 @@ const HEADERS = [
   '미션 color',
   '미션 label',
   '미션 cta',
+  '사용자대사', // Y면 화자가 사용자(주인공) → 노란색
 ]
 
 function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
@@ -96,6 +97,7 @@ function buildRows(
             st.mission?.color ?? '',
             st.mission?.label ?? '',
             st.mission?.cta ?? '',
+            p.speaker_is_user ? 'Y' : '',
           ])
         }
       }
@@ -136,6 +138,7 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
     { wch: 10 }, // 미션 color
     { wch: 30 }, // 미션 label
     { wch: 10 }, // 미션 cta
+    { wch: 8 }, // 사용자대사
   ]
 
   const range = XLSX.utils.decode_range(ws['!ref'] as string)

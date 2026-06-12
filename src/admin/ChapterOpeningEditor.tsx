@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Chapter, OpeningSlide } from '../lib/types'
 import { errMsg, updateChapterOpening } from '../lib/adminApi'
 import { ChapterOpening } from '../engine/ChapterOpening'
@@ -10,21 +10,33 @@ export function ChapterOpeningEditor({
   bgKeys,
   onClose,
   onSaved,
+  onDirtyChange,
 }: {
   chapter: Chapter
   bgKeys: string[]
   onClose: () => void
   onSaved: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [slides, setSlides] = useState<OpeningSlide[]>([])
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [previewNonce, setPreviewNonce] = useState(0)
+  const baselineRef = useRef<string>('')
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
-    setSlides((chapter.opening ?? []).map((s) => ({ ...s })))
+    const init = (chapter.opening ?? []).map((s) => ({ ...s }))
+    setSlides(init)
+    baselineRef.current = JSON.stringify(init)
+    setLoaded(true)
     setMsg(null)
   }, [chapter.id])
+
+  const dirty = loaded && JSON.stringify(slides) !== baselineRef.current
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   function patch(i: number, p: Partial<OpeningSlide>) {
     setSlides((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...p } : s)))
@@ -53,6 +65,8 @@ export function ChapterOpeningEditor({
       const clean = slides.filter((s) => s.background_key.trim() || s.text.trim())
       await updateChapterOpening(chapter.id, clean)
       setSlides(clean)
+      baselineRef.current = JSON.stringify(clean)
+      onDirtyChange?.(false)
       setMsg('저장됨 ✓')
       onSaved()
     } catch (e) {
@@ -61,6 +75,18 @@ export function ChapterOpeningEditor({
       setSaving(false)
     }
   }
+
+  // ⌘/Ctrl+S 저장
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (!saving && dirty) save()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   return (
     <>
@@ -153,8 +179,21 @@ export function ChapterOpeningEditor({
           </div>
         </div>
         <div className="sticky bottom-0 flex flex-col gap-1 rounded-lg bg-neutral-950/80 p-2 backdrop-blur">
-          <button className="btn-primary w-full" disabled={saving} onClick={save}>
-            {saving ? '저장 중…' : '오프닝 저장'}
+          {dirty && (
+            <p className="text-center text-[11px] font-semibold text-amber-300">
+              ● 저장하지 않은 변경 (⌘/Ctrl+S)
+            </p>
+          )}
+          <button
+            className={`w-full rounded-lg px-4 py-2 text-sm font-bold transition disabled:opacity-50 ${
+              dirty
+                ? 'bg-amber-400 text-neutral-950 hover:bg-amber-300'
+                : 'bg-brand text-white hover:bg-brand-dark'
+            }`}
+            disabled={saving}
+            onClick={save}
+          >
+            {saving ? '저장 중…' : dirty ? '오프닝 저장 *' : '저장됨'}
           </button>
           {msg && (
             <p

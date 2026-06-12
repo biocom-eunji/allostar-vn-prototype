@@ -22,7 +22,8 @@ export type Page = {
   order_index: number
   background_key: string
   characters: CharacterLayer[]
-  speaker: string | null // null이면 내레이션
+  speaker: string | null // null/빈값이면 내레이션
+  speaker_is_user: boolean // 화자가 사용자(주인공)면 true → 대사 노란색
   lines: string[]
 }
 

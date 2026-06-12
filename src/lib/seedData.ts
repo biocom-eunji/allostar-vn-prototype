@@ -70,7 +70,7 @@ export const stages: Stage[] = [
   },
 ]
 
-export const pages: Page[] = [
+const rawPages: Omit<Page, 'speaker_is_user'>[] = [
   // ── 1-1 intro (4페이지 / 약 8문장) ──
   {
     id: 'p-1-1-intro-1',
@@ -161,3 +161,6 @@ export const pages: Page[] = [
     lines: ['(준비 중)'],
   },
 ]
+
+// 시드 페이지엔 사용자 대사가 없으므로 speaker_is_user 기본 false
+export const pages: Page[] = rawPages.map((p) => ({ ...p, speaker_is_user: false }))

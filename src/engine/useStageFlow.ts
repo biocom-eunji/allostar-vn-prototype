@@ -8,6 +8,7 @@ export type FlowState = {
   backgroundKey: string
   characters: CharacterLayer[]
   speaker: string | null
+  speakerIsUser: boolean // 화자가 사용자(주인공) → 노란색
   line: string
   mission: Mission | null
   // outro 마지막 문장(다음 미끼) 강조 여부
@@ -112,6 +113,7 @@ export function useStageFlow(bundle: StageBundle, initialSection?: FlowSection) 
     backgroundKey: view.backgroundKey,
     characters: view.characters,
     speaker: currentPage?.speaker ?? null,
+    speakerIsUser: currentPage?.speaker_is_user ?? false,
     line: currentPage?.lines[lineIndex] ?? '',
     mission: section === 'mission' ? mission : null,
     emphasizeLine: isLastOutroLine,

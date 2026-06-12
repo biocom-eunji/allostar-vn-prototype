@@ -83,6 +83,16 @@ export async function upsertChapter(c: Partial<Chapter>): Promise<Chapter> {
   return data as Chapter
 }
 
+// 일부 컬럼만 업데이트 (순서변경 등 — upsert와 달리 NOT NULL 컬럼 불필요)
+export async function updateStage(id: string, patch: Partial<Stage>): Promise<void> {
+  const { error } = await db().from('stages').update(patch).eq('id', id)
+  if (error) throw error
+}
+export async function updateChapter(id: string, patch: Partial<Chapter>): Promise<void> {
+  const { error } = await db().from('chapters').update(patch).eq('id', id)
+  if (error) throw error
+}
+
 // 챕터 오프닝(슬라이드 배열)만 업데이트
 export async function updateChapterOpening(
   chapterId: string,
@@ -120,6 +130,7 @@ export async function replacePages(stageId: string, pages: Partial<Page>[]): Pro
     background_key: p.background_key ?? '',
     characters: p.characters ?? [],
     speaker: p.speaker ?? null,
+    speaker_is_user: p.speaker_is_user ?? false,
     lines: p.lines ?? [],
   }))
   const { error } = await client.from('pages').insert(rows)
@@ -163,4 +174,28 @@ export async function deleteAsset(
 ): Promise<void> {
   const { error } = await db().storage.from(bucket).remove([key])
   if (error) throw error
+}
+
+// 콘텐츠에서 실제 사용 중인 이미지 키 집합 (페이지 배경/캐릭터 + 챕터 오프닝 배경)
+export async function getUsedAssetKeys(): Promise<Set<string>> {
+  const client = db()
+  const [pg, ch] = await Promise.all([
+    client.from('pages').select('background_key,characters'),
+    client.from('chapters').select('opening'),
+  ])
+  if (pg.error) throw pg.error
+  if (ch.error) throw ch.error
+  const used = new Set<string>()
+  for (const p of pg.data ?? []) {
+    if (p.background_key) used.add(p.background_key as string)
+    for (const c of (p.characters ?? []) as { asset_key?: string }[]) {
+      if (c?.asset_key) used.add(c.asset_key)
+    }
+  }
+  for (const c of ch.data ?? []) {
+    for (const s of (c.opening ?? []) as { background_key?: string }[]) {
+      if (s?.background_key) used.add(s.background_key)
+    }
+  }
+  return used
 }

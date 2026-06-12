@@ -62,6 +62,7 @@ export function VisualNovel({ bundle, onNext, preview, initialSection, onHome }:
       {(state.section === 'intro' || state.section === 'outro') && (
         <DialogueBox
           speaker={state.speaker}
+          isUser={state.speakerIsUser}
           line={state.line}
           emphasize={state.emphasizeLine}
           showTapHint

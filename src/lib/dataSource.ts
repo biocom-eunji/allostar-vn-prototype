@@ -33,7 +33,8 @@ async function fetchAll(): Promise<{
     // opening 컬럼이 아직 없을 수 있으므로 항상 배열로 정규화
     chapters: (ch.data ?? []).map((x) => ({ ...x, opening: x.opening ?? [] })) as Chapter[],
     stages: (st.data ?? []) as Stage[],
-    pages: (pg.data ?? []) as Page[],
+    // speaker_is_user 컬럼이 없을 수 있으므로 기본 false
+    pages: (pg.data ?? []).map((x) => ({ ...x, speaker_is_user: x.speaker_is_user ?? false })) as Page[],
   }
 }
 

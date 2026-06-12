@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CharacterLayer, Chapter, Continent, Mission, Page, Stage, StageBundle } from '../lib/types'
 import { errMsg, listPages, replacePages, upsertStage } from '../lib/adminApi'
 import { VisualNovel } from '../engine/VisualNovel'
@@ -21,6 +21,7 @@ type EditorPage = {
   background_key: string
   characters: CharacterLayer[]
   speaker: string
+  speakerIsUser: boolean
   linesText: string // 줄바꿈 = 문장 구분
 }
 
@@ -33,11 +34,19 @@ function toEditorPage(p: Page): EditorPage {
     background_key: p.background_key,
     characters: p.characters ?? [],
     speaker: p.speaker ?? '',
+    speakerIsUser: p.speaker_is_user ?? false,
     linesText: (p.lines ?? []).join('\n'),
   }
 }
 function blankPage(phase: 'intro' | 'outro'): EditorPage {
-  return { phase, background_key: '', characters: [], speaker: '', linesText: '' }
+  return {
+    phase,
+    background_key: '',
+    characters: [],
+    speaker: '',
+    speakerIsUser: false,
+    linesText: '',
+  }
 }
 function defaultMission(): Mission {
   return { type: 'sleep_record', label: '', cta: '확인', mock: true }
@@ -67,6 +76,7 @@ export function StageEditor({
   bgKeys,
   charKeys,
   onSaved,
+  onDirtyChange,
 }: {
   continent: Continent
   chapter: Chapter
@@ -74,6 +84,7 @@ export function StageEditor({
   bgKeys: string[]
   charKeys: string[]
   onSaved: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [title, setTitle] = useState(stage.title)
   const [slug, setSlug] = useState(stage.slug)
@@ -85,6 +96,8 @@ export function StageEditor({
   const [msg, setMsg] = useState<string | null>(null)
   const [metaOpen, setMetaOpen] = useState(false) // 기본 접힘
   const [dragIdx, setDragIdx] = useState<number | null>(null)
+  // 저장 기준 스냅샷 — 현재 상태와 다르면 '수정됨'(dirty)
+  const baselineRef = useRef<string>('')
 
   useEffect(() => {
     setTitle(stage.title)
@@ -97,6 +110,12 @@ export function StageEditor({
       .then((ps) => {
         const np = normalize(ps.map(toEditorPage))
         setPages(np)
+        baselineRef.current = JSON.stringify({
+          title: stage.title,
+          slug: stage.slug,
+          mission: stage.mission ?? null,
+          pages: np,
+        })
         // 기본 선택: 첫 진입 페이지 → 미션 → 첫 완료 페이지 → 미션(빈) 순
         const fi = np.findIndex((p) => p.phase === 'intro')
         if (fi >= 0) setSel({ seg: 'intro', idx: fi })
@@ -109,6 +128,13 @@ export function StageEditor({
       })
       .catch((e) => setMsg(`페이지 로드 실패: ${errMsg(e)} — 저장하지 마세요.`))
   }, [stage.id])
+
+  // 현재 상태 스냅샷 → 기준과 다르면 dirty
+  const snapshot = JSON.stringify({ title, slug, mission, pages })
+  const dirty = loaded && snapshot !== baselineRef.current
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   const selPage = sel.seg !== 'mission' && sel.idx >= 0 ? pages[sel.idx] : undefined
 
@@ -213,6 +239,7 @@ export function StageEditor({
           background_key: p.background_key,
           characters: p.characters,
           speaker: p.speaker || null,
+          speaker_is_user: p.speakerIsUser,
           lines: linesFrom(p.linesText),
         }))
     return {
@@ -262,10 +289,13 @@ export function StageEditor({
           background_key: p.background_key,
           characters: p.characters,
           speaker: p.speaker || null,
+          speaker_is_user: p.speakerIsUser,
           lines: linesFrom(p.linesText),
         }
       })
       await replacePages(stage.id, dbPages)
+      baselineRef.current = snapshot // 저장 성공 → 현재 상태가 새 기준
+      onDirtyChange?.(false)
       setMsg('저장됨 ✓')
       onSaved()
     } catch (e) {
@@ -274,6 +304,18 @@ export function StageEditor({
       setSaving(false)
     }
   }
+
+  // ⌘/Ctrl+S 저장
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (loaded && !saving && dirty) save()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   const addDisabled = sel.seg === 'mission' && !!mission
 
@@ -420,6 +462,19 @@ export function StageEditor({
                 onChange={(e) => patchSelPage({ speaker: e.target.value })}
               />
             </Field>
+            {/* 사용자(주인공) 대사 → 노란색 */}
+            <label className="flex items-center gap-2 text-xs text-white/70">
+              <input
+                type="checkbox"
+                className="accent-yellow-400"
+                checked={selPage.speakerIsUser}
+                onChange={(e) => patchSelPage({ speakerIsUser: e.target.checked })}
+              />
+              <span>
+                사용자(주인공) 대사 —{' '}
+                <span className="text-yellow-300">노란색으로 표시</span>
+              </span>
+            </label>
             <Field label="배경">
               <AssetSelect
                 value={selPage.background_key}
@@ -502,8 +557,21 @@ export function StageEditor({
         </div>
         {/* sticky 저장 */}
         <div className="sticky bottom-0 flex flex-col gap-1 rounded-lg bg-neutral-950/80 p-2 backdrop-blur">
-          <button className="btn-primary w-full" disabled={saving || !loaded} onClick={save}>
-            {saving ? '저장 중…' : !loaded ? '불러오는 중…' : '저장'}
+          {dirty && (
+            <p className="text-center text-[11px] font-semibold text-amber-300">
+              ● 저장하지 않은 변경 (⌘/Ctrl+S)
+            </p>
+          )}
+          <button
+            className={`w-full rounded-lg px-4 py-2 text-sm font-bold transition disabled:opacity-50 ${
+              dirty
+                ? 'bg-amber-400 text-neutral-950 hover:bg-amber-300'
+                : 'bg-brand text-white hover:bg-brand-dark'
+            }`}
+            disabled={saving || !loaded}
+            onClick={save}
+          >
+            {saving ? '저장 중…' : !loaded ? '불러오는 중…' : dirty ? '저장 *' : '저장됨'}
           </button>
           {msg && (
             <div className={`text-xs ${msg.startsWith('저장 실패') ? 'text-red-300' : 'text-white/70'}`}>

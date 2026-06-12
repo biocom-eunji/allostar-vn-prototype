@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isSupabaseConfigured, storageUrl } from '../lib/supabase'
 import type { Chapter, Continent, Stage } from '../lib/types'
@@ -7,9 +7,11 @@ import {
   deleteChapter,
   deleteContinent,
   deleteStage,
+  getUsedAssetKeys,
   listChapters,
   listContinents,
   listStages,
+  errMsg,
   listStorageKeys,
   uploadAsset,
   upsertChapter,
@@ -106,6 +108,23 @@ function LoginForm({ onSignIn }: { onSignIn: (e: string, p: string) => Promise<v
   )
 }
 
+function slugify(s: string): string {
+  return (
+    s
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || ''
+  )
+}
+function uniqueSlug(base: string, taken: Set<string>): string {
+  const b = base || 'item'
+  let s = b
+  let i = 2
+  while (taken.has(s)) s = `${b}-${i++}`
+  return s
+}
+
 function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   const [continents, setContinents] = useState<Continent[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
@@ -115,14 +134,42 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   const [selStage, setSelStage] = useState<Stage | null>(null)
   const [bgKeys, setBgKeys] = useState<string[]>([])
   const [charKeys, setCharKeys] = useState<string[]>([])
+  const [usedKeys, setUsedKeys] = useState<Set<string>>(new Set())
   const [err, setErr] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null) // 비차단 성공 알림
+  const toastTimer = useRef<number | undefined>(undefined)
+  const notify = useCallback((m: string) => {
+    setToast(m)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2500)
+  }, [])
   const [importNonce, setImportNonce] = useState(0) // import 후 열린 에디터 강제 리로드
   const [editingOpening, setEditingOpening] = useState(false) // 챕터 오프닝 편집 모드
+  const [editorDirty, setEditorDirty] = useState(false) // 열린 에디터에 미저장 변경 여부
+
+  // 미저장 변경이 있으면 다른 곳으로 이동/이탈 전에 확인
+  function confirmDiscard(): boolean {
+    if (!editorDirty) return true
+    const ok = confirm('저장하지 않은 변경이 있습니다. 버리고 이동할까요?')
+    if (ok) setEditorDirty(false)
+    return ok
+  }
+  // 브라우저 새로고침/닫기 경고
+  useEffect(() => {
+    if (!editorDirty) return
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [editorDirty])
 
   const refreshAssets = useCallback(async () => {
     try {
       setBgKeys(await listStorageKeys('backgrounds'))
       setCharKeys(await listStorageKeys('characters'))
+      setUsedKeys(await getUsedAssetKeys())
     } catch (e) {
       setErr(String(e))
     }
@@ -192,60 +239,83 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
     setImportNonce((n) => n + 1)
   }
 
-  // ── 생성 핸들러 ──
-  async function addContinent() {
-    const title = prompt('대륙 제목 (예: 별빛 숲)')
-    if (!title) return
-    const slug = prompt('slug (예: starlight-forest)') ?? ''
-    const sense_theme = prompt('감각 테마 (예: 색)') ?? ''
-    await upsertContinent({ title, slug, sense_theme, order_index: continents.length + 1 })
-    await refreshContinents()
+  // ── 생성 핸들러 (인라인 입력 — slug 자동) ──
+  async function addContinent(title: string) {
+    try {
+      const slug = uniqueSlug(slugify(title), new Set(continents.map((c) => c.slug)))
+      await upsertContinent({ title, slug, sense_theme: '', order_index: continents.length + 1 })
+      await refreshContinents()
+      notify(`대륙 '${title}' 생성됨`)
+    } catch (e) {
+      setErr(`대륙 생성 실패: ${String(e)}`)
+    }
   }
-  async function addChapter() {
+  async function addChapter(title: string) {
     if (!selCont) return
-    const title = prompt('챕터 제목')
-    if (!title) return
-    const slug = prompt('slug') ?? ''
-    await upsertChapter({
-      continent_id: selCont.id,
-      title,
-      slug,
-      order_index: chapters.length + 1,
-      is_free: true,
-    })
-    setChapters(await listChapters(selCont.id))
+    try {
+      await upsertChapter({
+        continent_id: selCont.id,
+        title,
+        slug: slugify(title) || 'chapter',
+        order_index: chapters.length + 1,
+        is_free: true,
+      })
+      setChapters(await listChapters(selCont.id))
+      notify(`챕터 '${title}' 생성됨`)
+    } catch (e) {
+      setErr(`챕터 생성 실패: ${String(e)}`)
+    }
   }
-  async function addStage() {
-    if (!selChap) return
-    const title = prompt('스테이지 제목 (예: 1-2 소리의 첫 울림)')
-    if (!title) return
-    const slug = prompt('slug (URL, 고유해야 함)') ?? ''
-    const created = await upsertStage({
-      chapter_id: selChap.id,
-      title,
-      slug,
-      order_index: stages.length + 1,
-      mission: { type: 'content_browse', label: '', cta: '확인', mock: true },
-    })
-    await reloadStages()
-    setSelStage(created)
+  async function addStage(title: string) {
+    if (!selChap || !confirmDiscard()) return
+    try {
+      const slug = uniqueSlug(slugify(title) || 'stage', new Set(stages.map((s) => s.slug)))
+      const created = await upsertStage({
+        chapter_id: selChap.id,
+        title,
+        slug,
+        order_index: stages.length + 1,
+        mission: null,
+      })
+      await reloadStages()
+      setSelStage(created)
+      notify(`스테이지 '${title}' 생성됨`)
+    } catch (e) {
+      setErr(`스테이지 생성 실패: ${String(e)}`)
+    }
   }
 
-  async function onUpload(bucket: 'backgrounds' | 'characters', file: File) {
+  // 여러 장 한 번에 업로드 + 폴더(키 접두사)로 구분
+  // key 형식: <bg|char>/<folder>/<파일명>  (folder 없으면 <bg|char>/<파일명>)
+  async function onUpload(bucket: 'backgrounds' | 'characters', files: File[], folder: string) {
     const prefix = bucket === 'backgrounds' ? 'bg' : 'char'
-    const suggested = `${prefix}/${file.name.replace(/\.[^.]+$/, '')}`
-    const key = prompt('에셋 키 (확장자 제외 권장)', suggested)
-    if (!key) return
-    // 확장자 보존
-    const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')) : ''
-    await uploadAsset(bucket, key.endsWith(ext) ? key : key + ext, file)
+    const cleanFolder = folder.trim().replace(/^\/+|\/+$/g, '')
+    let ok = 0
+    const fails: string[] = []
+    for (const file of files) {
+      const base = file.name.trim().replace(/\s+/g, '_')
+      const key = [prefix, cleanFolder, base].filter(Boolean).join('/')
+      try {
+        await uploadAsset(bucket, key, file)
+        ok++
+      } catch (e) {
+        fails.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
     await refreshAssets()
-    alert(`업로드 완료: ${key}`)
+    if (fails.length) setErr(`일부 업로드 실패 — ${fails.join(' / ')}`)
+    notify(
+      `${ok}개 업로드 완료${cleanFolder ? ` → 폴더: ${cleanFolder}` : ''}` +
+        (fails.length ? ` · ${fails.length}개 실패` : ''),
+    )
   }
 
   async function onDeleteAsset(bucket: 'backgrounds' | 'characters', key: string) {
-    if (!confirm(`이미지 '${key}' 를 삭제할까요?\n이 키를 쓰는 페이지는 placeholder로 표시됩니다.`))
-      return
+    const inUse = usedKeys.has(key)
+    const warn = inUse
+      ? `⚠️ '${key}' 는 현재 콘텐츠에서 사용 중입니다.\n삭제하면 해당 페이지/오프닝이 placeholder로 표시됩니다.\n정말 삭제할까요?`
+      : `이미지 '${key}' 를 삭제할까요? (미사용)`
+    if (!confirm(warn)) return
     try {
       await deleteAsset(bucket, key)
       await refreshAssets()
@@ -259,7 +329,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
         <h1 className="text-base font-bold">알로스타 어드민</h1>
         <div className="flex items-center gap-3 text-sm">
-          <ExcelImport onDone={refreshAfterImport} onError={setErr} />
+          <ExcelImport onDone={refreshAfterImport} onError={setErr} notify={notify} />
           <ExcelExport selCont={selCont} selChap={selChap} onError={setErr} />
           <Link className="text-white/60 underline" to="/">
             유저 앱
@@ -279,12 +349,14 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         <aside className="min-h-0 space-y-3 overflow-y-auto pr-1">
           <TreeBlock
             title="대륙"
+            addLabel="대륙 이름"
             onAdd={addContinent}
             items={continents.map((c) => ({
               id: c.id,
               label: c.title,
               active: selCont?.id === c.id,
               onSelect: () => {
+                if (!confirmDiscard()) return
                 setSelCont(c)
                 setSelChap(null)
                 setSelStage(null)
@@ -294,18 +366,21 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
                 await deleteContinent(c.id)
                 setSelCont(null)
                 await refreshContinents()
+                notify('대륙 삭제됨')
               },
             }))}
           />
           {selCont && (
             <TreeBlock
               title="챕터"
+              addLabel="챕터 이름"
               onAdd={addChapter}
               items={chapters.map((ch) => ({
                 id: ch.id,
                 label: ch.title,
                 active: selChap?.id === ch.id,
                 onSelect: () => {
+                  if (!confirmDiscard()) return
                   setSelChap(ch)
                   setSelStage(null)
                 },
@@ -314,6 +389,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
                   await deleteChapter(ch.id)
                   setSelChap(null)
                   setChapters(await listChapters(selCont.id))
+                  notify('챕터 삭제됨')
                 },
               }))}
             />
@@ -325,7 +401,10 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
                   ? 'border-brand bg-brand/15 text-brand'
                   : 'border-white/10 bg-neutral-900 text-white/80 hover:border-brand/50'
               }`}
-              onClick={() => setEditingOpening((v) => !v)}
+              onClick={() => {
+                if (!editingOpening && !confirmDiscard()) return
+                setEditingOpening((v) => !v)
+              }}
             >
               🎬 챕터 오프닝 편집
               {(selChap.opening ?? []).length > 0 && (
@@ -338,17 +417,23 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
           {selChap && (
             <TreeBlock
               title="스테이지"
+              addLabel="스테이지 이름"
               onAdd={addStage}
               items={stages.map((s) => ({
                 id: s.id,
                 label: s.title,
-                active: selStage?.id === s.id,
-                onSelect: () => setSelStage(s),
+                active: selStage?.id === s.id && !editingOpening,
+                onSelect: () => {
+                  if (!confirmDiscard()) return
+                  setEditingOpening(false)
+                  setSelStage(s)
+                },
                 onDelete: async () => {
                   if (!confirm(`'${s.title}' 삭제?`)) return
                   await deleteStage(s.id)
                   if (selStage?.id === s.id) setSelStage(null)
                   await reloadStages()
+                  notify('스테이지 삭제됨')
                 },
               }))}
             />
@@ -359,6 +444,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
             onDelete={onDeleteAsset}
             bgKeys={bgKeys}
             charKeys={charKeys}
+            usedKeys={usedKeys}
           />
         </aside>
 
@@ -370,6 +456,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
             bgKeys={bgKeys}
             onClose={() => setEditingOpening(false)}
             onSaved={reloadChapters}
+            onDirtyChange={setEditorDirty}
           />
         ) : selStage && selChap && selCont ? (
           <StageEditor
@@ -380,6 +467,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
             bgKeys={bgKeys}
             charKeys={charKeys}
             onSaved={reloadStages}
+            onDirtyChange={setEditorDirty}
           />
         ) : (
           <div className="col-span-2 flex items-center justify-center rounded-lg border border-dashed border-white/15 text-white/40">
@@ -387,6 +475,15 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
           </div>
         )}
       </div>
+
+      {/* 토스트(비차단 알림) */}
+      {toast && (
+        <div className="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
+          <div className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-lg">
+            {toast}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -452,7 +549,15 @@ function ExcelExport({
 }
 
 // 엑셀 업로드(import) — 다운로드 양식 그대로 업로드하면 스토리에 병합 반영
-function ExcelImport({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
+function ExcelImport({
+  onDone,
+  onError,
+  notify,
+}: {
+  onDone: () => void
+  onError: (m: string) => void
+  notify: (m: string) => void
+}) {
   const [busy, setBusy] = useState(false)
 
   async function onFile(file: File) {
@@ -474,14 +579,17 @@ function ExcelImport({ onDone, onError }: { onDone: () => void; onError: (m: str
       if (!ok) return
       const s = await applyStoryImport(stages)
       onDone()
-      alert(
-        `반영 완료 ✓\n` +
-          `대륙 +${s.continentsCreated} · 챕터 +${s.chaptersCreated}\n` +
-          `스테이지 신규 ${s.stagesCreated} · 수정 ${s.stagesUpdated}\n` +
-          `페이지 ${s.pagesWritten}개`,
+      notify(
+        `반영 완료 ✓ 대륙+${s.continentsCreated} 챕터+${s.chaptersCreated} · ` +
+          `스테이지 신규${s.stagesCreated}/수정${s.stagesUpdated} · 페이지${s.pagesWritten}`,
       )
     } catch (e) {
-      onError(`엑셀 업로드 실패: ${e instanceof Error ? e.message : String(e)}`)
+      const m = errMsg(e)
+      onError(
+        m.includes('speaker_is_user')
+          ? `엑셀 업로드 실패: ${m}\n→ DB에 speaker_is_user 컬럼을 추가해야 합니다(마이그레이션 SQL 실행).`
+          : `엑셀 업로드 실패: ${m}`,
+      )
     } finally {
       setBusy(false)
     }
@@ -517,31 +625,65 @@ function TreeBlock({
   title,
   items,
   onAdd,
+  addLabel,
 }: {
   title: string
   items: TreeItem[]
-  onAdd: () => void
+  onAdd: (name: string) => void
+  addLabel: string
 }) {
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+
+  function submit() {
+    const v = name.trim()
+    if (!v) {
+      setAdding(false)
+      return
+    }
+    onAdd(v)
+    setName('')
+    setAdding(false)
+  }
+
   return (
     <div className="rounded-lg border border-white/10 bg-neutral-900 p-3">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">{title}</h2>
-        <button className="btn-xs" onClick={onAdd}>
-          + 추가
+        <button className="btn-xs" onClick={() => setAdding((v) => !v)}>
+          {adding ? '취소' : '+ 추가'}
         </button>
       </div>
+      {adding && (
+        <div className="mb-2 flex gap-1">
+          <input
+            autoFocus
+            className="inp"
+            placeholder={addLabel}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit()
+              if (e.key === 'Escape') setAdding(false)
+            }}
+          />
+          <button className="btn-sm shrink-0" onClick={submit}>
+            생성
+          </button>
+        </div>
+      )}
       <ul className="space-y-1">
         {items.map((it) => (
-          <li key={it.id} className="flex items-center gap-1">
+          <li key={it.id} className="flex items-center gap-0.5">
             <button
-              className={`flex-1 truncate rounded px-2 py-1 text-left text-sm ${
+              className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-left text-sm ${
                 it.active ? 'bg-brand/25 text-white' : 'text-white/70 hover:bg-white/5'
               }`}
               onClick={it.onSelect}
             >
               {it.label}
             </button>
-            <button className="btn-xs text-red-300" onClick={it.onDelete}>
+            <button className="btn-xs text-red-300" onClick={it.onDelete} title="삭제">
               ✕
             </button>
           </li>
@@ -557,11 +699,13 @@ function AssetPanel({
   onDelete,
   bgKeys,
   charKeys,
+  usedKeys,
 }: {
-  onUpload: (b: 'backgrounds' | 'characters', f: File) => void
+  onUpload: (b: 'backgrounds' | 'characters', files: File[], folder: string) => void
   onDelete: (b: 'backgrounds' | 'characters', key: string) => void
   bgKeys: string[]
   charKeys: string[]
+  usedKeys: Set<string>
 }) {
   return (
     <div className="space-y-3 rounded-lg border border-white/10 bg-neutral-900 p-3">
@@ -571,19 +715,28 @@ function AssetPanel({
         title="배경"
         bucket="backgrounds"
         keys={bgKeys}
-        onUpload={(f) => onUpload('backgrounds', f)}
+        usedKeys={usedKeys}
+        onUpload={(files, folder) => onUpload('backgrounds', files, folder)}
         onDelete={(k) => onDelete('backgrounds', k)}
       />
       <AssetGroup
         title="캐릭터"
         bucket="characters"
         keys={charKeys}
+        usedKeys={usedKeys}
         transparent
-        onUpload={(f) => onUpload('characters', f)}
+        onUpload={(files, folder) => onUpload('characters', files, folder)}
         onDelete={(k) => onDelete('characters', k)}
       />
     </div>
   )
+}
+
+// 키에서 폴더 부분 추출 (bg/ch1/forest.png → 'ch1', bg/forest.png → '')
+function folderOf(key: string, prefix: string): string {
+  const rest = key.startsWith(prefix + '/') ? key.slice(prefix.length + 1) : key
+  const slash = rest.lastIndexOf('/')
+  return slash >= 0 ? rest.slice(0, slash) : ''
 }
 
 function AssetGroup({
@@ -591,6 +744,7 @@ function AssetGroup({
   bucket,
   keys,
   transparent,
+  usedKeys,
   onUpload,
   onDelete,
 }: {
@@ -598,43 +752,122 @@ function AssetGroup({
   bucket: 'backgrounds' | 'characters'
   keys: string[]
   transparent?: boolean
-  onUpload: (f: File) => void
+  usedKeys: Set<string>
+  onUpload: (files: File[], folder: string) => void
   onDelete: (key: string) => void
 }) {
+  const prefix = bucket === 'backgrounds' ? 'bg' : 'char'
+  const unusedCount = keys.filter((k) => !usedKeys.has(k)).length
+
+  // 폴더별 그룹핑 (루트 '' 먼저, 나머지 가나다순)
+  const groups = new Map<string, string[]>()
+  for (const k of keys) {
+    const f = folderOf(k, prefix)
+    if (!groups.has(f)) groups.set(f, [])
+    groups.get(f)!.push(k)
+  }
+  const folders = [...groups.keys()].sort((a, b) =>
+    a === '' ? -1 : b === '' ? 1 : a.localeCompare(b),
+  )
+
+  function pickFiles() {
+    return (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files ?? [])
+      e.target.value = ''
+      if (!files.length) return
+      const folder =
+        prompt(`'${title}' 업로드 폴더 (선택 — 예: ch1, 비우면 루트)\n${files.length}장 업로드`, '') ??
+        null
+      if (folder === null) return // 취소
+      onUpload(files, folder)
+    }
+  }
+
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-xs text-white/60">
           {title} <span className="text-white/35">({keys.length})</span>
+          {unusedCount > 0 && (
+            <span className="ml-1 text-white/30">· 미사용 {unusedCount}</span>
+          )}
         </span>
-        <label className="btn-xs cursor-pointer">
+        <label className="btn-xs cursor-pointer" title="여러 장 선택 가능">
           + 업로드
           <input
             type="file"
             accept="image/*"
+            multiple
             className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.[0]) onUpload(e.target.files[0])
-              e.target.value = ''
-            }}
+            onChange={pickFiles()}
           />
         </label>
       </div>
+
       {keys.length === 0 ? (
         <p className="px-1 py-2 text-[11px] text-white/30">아직 업로드한 이미지가 없습니다.</p>
+      ) : folders.length === 1 && folders[0] === '' ? (
+        // 폴더가 없으면 그냥 그리드
+        <ThumbGrid
+          keys={groups.get('')!}
+          bucket={bucket}
+          transparent={transparent}
+          usedKeys={usedKeys}
+          onDelete={onDelete}
+        />
       ) : (
-        <div className="grid grid-cols-3 gap-1.5">
-          {keys.map((k) => (
-            <AssetThumb
-              key={k}
-              bucket={bucket}
-              assetKey={k}
-              transparent={transparent}
-              onDelete={() => onDelete(k)}
-            />
+        // 폴더별 접이식 섹션
+        <div className="space-y-1.5">
+          {folders.map((f) => (
+            <details key={f || '__root'} open className="group">
+              <summary className="cursor-pointer list-none rounded bg-white/5 px-2 py-1 text-[11px] font-semibold text-white/70 marker:content-none">
+                <span className="text-white/40 group-open:hidden">▸ </span>
+                <span className="hidden text-white/40 group-open:inline">▾ </span>
+                {f === '' ? '📁 (루트)' : `📁 ${f}`}{' '}
+                <span className="text-white/30">({groups.get(f)!.length})</span>
+              </summary>
+              <div className="mt-1.5">
+                <ThumbGrid
+                  keys={groups.get(f)!}
+                  bucket={bucket}
+                  transparent={transparent}
+                  usedKeys={usedKeys}
+                  onDelete={onDelete}
+                />
+              </div>
+            </details>
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function ThumbGrid({
+  keys,
+  bucket,
+  transparent,
+  usedKeys,
+  onDelete,
+}: {
+  keys: string[]
+  bucket: 'backgrounds' | 'characters'
+  transparent?: boolean
+  usedKeys: Set<string>
+  onDelete: (key: string) => void
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      {keys.map((k) => (
+        <AssetThumb
+          key={k}
+          bucket={bucket}
+          assetKey={k}
+          transparent={transparent}
+          used={usedKeys.has(k)}
+          onDelete={() => onDelete(k)}
+        />
+      ))}
     </div>
   )
 }
@@ -643,17 +876,29 @@ function AssetThumb({
   bucket,
   assetKey,
   transparent,
+  used,
   onDelete,
 }: {
   bucket: 'backgrounds' | 'characters'
   assetKey: string
   transparent?: boolean
+  used: boolean
   onDelete: () => void
 }) {
   const url = storageUrl(bucket, assetKey)
   const name = assetKey.split('/').pop() ?? assetKey
   return (
-    <div className="group relative aspect-square overflow-hidden rounded border border-white/10 bg-neutral-800 transition hover:border-brand">
+    <div
+      className={`group relative aspect-square overflow-hidden rounded border bg-neutral-800 transition hover:border-brand ${
+        used ? 'border-white/10' : 'border-amber-400/40'
+      }`}
+    >
+      {/* 미사용 배지 */}
+      {!used && (
+        <span className="absolute left-0.5 top-0.5 z-10 rounded bg-amber-400/90 px-1 text-[8px] font-bold text-neutral-900">
+          미사용
+        </span>
+      )}
       {/* 썸네일 클릭 = 키 복사 */}
       <button
         type="button"

@@ -163,7 +163,10 @@ export async function uploadAsset(
   key: string,
   file: File,
 ): Promise<string> {
-  const { error } = await db().storage.from(bucket).upload(key, file, { upsert: true })
+  // cacheControl '0' → 같은 키로 덮어써도 새 이미지가 즉시 반영되도록 캐시 최소화
+  const { error } = await db()
+    .storage.from(bucket)
+    .upload(key, file, { upsert: true, cacheControl: '0' })
   if (error) throw error
   return key
 }

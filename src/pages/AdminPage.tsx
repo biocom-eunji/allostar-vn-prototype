@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isSupabaseConfigured, storageUrl } from '../lib/supabase'
+import { bumpAssetEpoch, isSupabaseConfigured, storageUrl } from '../lib/supabase'
 import type { Chapter, Continent, Stage } from '../lib/types'
 import {
   deleteAsset,
@@ -302,6 +302,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         fails.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
       }
     }
+    bumpAssetEpoch() // 같은 이름 재업로드 시 캐시 무시하고 새 이미지 로딩
     await refreshAssets()
     if (fails.length) setErr(`일부 업로드 실패 — ${fails.join(' / ')}`)
     notify(

@@ -52,8 +52,17 @@ export type Chapter = {
   opening: OpeningSlide[] // 빈 배열이면 오프닝 없음
 }
 
+// 행성 — 대륙의 상위 분류 (알로스타 / 버닝 / 글로우 ...)
+export type Planet = {
+  id: string
+  slug: string
+  title: string
+  order_index: number
+}
+
 export type Continent = {
   id: string
+  planet_id: string
   slug: string
   title: string
   sense_theme: string

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getStoryOutline, type OutlineContinent } from '../lib/dataSource'
+import { getStoryOutline, type OutlinePlanet } from '../lib/dataSource'
 import { PhoneFrame } from '../ui/PhoneFrame'
 
 export function StageSelectPage() {
   const navigate = useNavigate()
-  const [outline, setOutline] = useState<OutlineContinent[] | null>(null)
+  const [outline, setOutline] = useState<OutlinePlanet[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -31,11 +31,23 @@ export function StageSelectPage() {
           {error && <p className="rounded bg-red-900/40 p-3 text-sm text-red-200">{error}</p>}
           {!outline && !error && <p className="p-6 text-center text-white/50">불러오는 중…</p>}
 
-          {outline?.map((cont) => (
-            <section key={cont.id}>
+          {outline?.map((planet) => (
+            <section key={planet.id} className="space-y-4">
+              {/* 행성 */}
+              <div className="flex items-center gap-2 border-b border-white/10 pb-1">
+                <span className="text-base">🪐</span>
+                <h2 className="text-xl font-extrabold tracking-wide">{planet.title}</h2>
+              </div>
+
+              {planet.continents.length === 0 && (
+                <p className="px-1 text-xs text-white/30">아직 대륙이 없습니다.</p>
+              )}
+
+              {planet.continents.map((cont) => (
+            <div key={cont.id} className="pl-1">
               {/* 대륙 */}
               <div className="mb-2 flex items-center gap-2">
-                <h2 className="text-lg font-bold">{cont.title}</h2>
+                <h3 className="text-lg font-bold">{cont.title}</h3>
                 {cont.senseTheme && (
                   <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">
                     {cont.senseTheme}
@@ -99,6 +111,8 @@ export function StageSelectPage() {
                     )}
                   </ul>
                 </div>
+              ))}
+            </div>
               ))}
             </section>
           ))}

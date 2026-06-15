@@ -1,10 +1,11 @@
 import { supabase } from './supabase'
-import type { Chapter, Continent, Page, Stage, StageBundle } from './types'
+import type { Chapter, Continent, Page, Planet, Stage, StageBundle } from './types'
 import * as seed from './seedData'
 
 // 읽기 전용 데이터 소스. Supabase가 설정돼 있으면 거기서, 아니면 로컬 시드에서 읽는다.
 
 async function fetchAll(): Promise<{
+  planets: Planet[]
   continents: Continent[]
   chapters: Chapter[]
   stages: Stage[]
@@ -12,23 +13,27 @@ async function fetchAll(): Promise<{
 }> {
   if (!supabase) {
     return {
+      planets: seed.planets,
       continents: seed.continents,
       chapters: seed.chapters,
       stages: seed.stages,
       pages: seed.pages,
     }
   }
-  const [c, ch, st, pg] = await Promise.all([
+  const [pl, c, ch, st, pg] = await Promise.all([
+    supabase.from('planets').select('*').order('order_index'),
     supabase.from('continents').select('*').order('order_index'),
     supabase.from('chapters').select('*').order('order_index'),
     supabase.from('stages').select('*').order('order_index'),
     supabase.from('pages').select('*').order('phase').order('order_index'),
   ])
+  if (pl.error) throw pl.error
   if (c.error) throw c.error
   if (ch.error) throw ch.error
   if (st.error) throw st.error
   if (pg.error) throw pg.error
   return {
+    planets: (pl.data ?? []) as Planet[],
     continents: (c.data ?? []) as Continent[],
     // opening 컬럼이 아직 없을 수 있으므로 항상 배열로 정규화
     chapters: (ch.data ?? []).map((x) => ({ ...x, opening: x.opening ?? [] })) as Chapter[],
@@ -38,34 +43,40 @@ async function fetchAll(): Promise<{
   }
 }
 
-// 전체를 order_index 기준으로 평탄화한 스테이지 시퀀스 (대륙→챕터→스테이지)
+// 전체를 order_index 기준으로 평탄화한 스테이지 시퀀스 (행성→대륙→챕터→스테이지)
 function flattenStages(
+  planets: Planet[],
   continents: Continent[],
   chapters: Chapter[],
   stages: Stage[],
 ): Stage[] {
   const result: Stage[] = []
-  for (const cont of [...continents].sort((a, b) => a.order_index - b.order_index)) {
-    const contChapters = chapters
-      .filter((ch) => ch.continent_id === cont.id)
+  for (const planet of [...planets].sort((a, b) => a.order_index - b.order_index)) {
+    const planetConts = continents
+      .filter((c) => c.planet_id === planet.id)
       .sort((a, b) => a.order_index - b.order_index)
-    for (const ch of contChapters) {
-      const chStages = stages
-        .filter((s) => s.chapter_id === ch.id)
+    for (const cont of planetConts) {
+      const contChapters = chapters
+        .filter((ch) => ch.continent_id === cont.id)
         .sort((a, b) => a.order_index - b.order_index)
-      result.push(...chStages)
+      for (const ch of contChapters) {
+        const chStages = stages
+          .filter((s) => s.chapter_id === ch.id)
+          .sort((a, b) => a.order_index - b.order_index)
+        result.push(...chStages)
+      }
     }
   }
   return result
 }
 
 export async function getFirstStageSlug(): Promise<string | null> {
-  const { continents, chapters, stages } = await fetchAll()
-  const flat = flattenStages(continents, chapters, stages)
+  const { planets, continents, chapters, stages } = await fetchAll()
+  const flat = flattenStages(planets, continents, chapters, stages)
   return flat[0]?.slug ?? null
 }
 
-// 스테이지 선택 화면용 아웃라인 (대륙 → 챕터 → 스테이지, 순서 정렬)
+// 스테이지 선택 화면용 아웃라인 (행성 → 대륙 → 챕터 → 스테이지, 순서 정렬)
 export type OutlineStage = { slug: string; title: string; hasMission: boolean }
 export type OutlineChapter = {
   id: string
@@ -81,40 +92,53 @@ export type OutlineContinent = {
   senseTheme: string
   chapters: OutlineChapter[]
 }
+export type OutlinePlanet = {
+  id: string
+  title: string
+  continents: OutlineContinent[]
+}
 
-export async function getStoryOutline(): Promise<OutlineContinent[]> {
-  const { continents, chapters, stages } = await fetchAll()
-  return [...continents]
+export async function getStoryOutline(): Promise<OutlinePlanet[]> {
+  const { planets, continents, chapters, stages } = await fetchAll()
+  const buildContinent = (cont: Continent): OutlineContinent => ({
+    id: cont.id,
+    title: cont.title,
+    senseTheme: cont.sense_theme,
+    chapters: chapters
+      .filter((ch) => ch.continent_id === cont.id)
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((ch) => {
+        const chStages = stages
+          .filter((s) => s.chapter_id === ch.id)
+          .sort((a, b) => a.order_index - b.order_index)
+        return {
+          id: ch.id,
+          title: ch.title,
+          isFree: ch.is_free,
+          hasOpening: (ch.opening ?? []).length > 0,
+          firstStageSlug: chStages[0]?.slug ?? null,
+          stages: chStages.map((s) => ({
+            slug: s.slug,
+            title: s.title,
+            hasMission: !!s.mission,
+          })),
+        }
+      }),
+  })
+  return [...planets]
     .sort((a, b) => a.order_index - b.order_index)
-    .map((cont) => ({
-      id: cont.id,
-      title: cont.title,
-      senseTheme: cont.sense_theme,
-      chapters: chapters
-        .filter((ch) => ch.continent_id === cont.id)
+    .map((planet) => ({
+      id: planet.id,
+      title: planet.title,
+      continents: continents
+        .filter((c) => c.planet_id === planet.id)
         .sort((a, b) => a.order_index - b.order_index)
-        .map((ch) => {
-          const chStages = stages
-            .filter((s) => s.chapter_id === ch.id)
-            .sort((a, b) => a.order_index - b.order_index)
-          return {
-            id: ch.id,
-            title: ch.title,
-            isFree: ch.is_free,
-            hasOpening: (ch.opening ?? []).length > 0,
-            firstStageSlug: chStages[0]?.slug ?? null,
-            stages: chStages.map((s) => ({
-              slug: s.slug,
-              title: s.title,
-              hasMission: !!s.mission,
-            })),
-          }
-        }),
+        .map(buildContinent),
     }))
 }
 
 export async function getStageBundle(stageSlug: string): Promise<StageBundle | null> {
-  const { continents, chapters, stages, pages } = await fetchAll()
+  const { planets, continents, chapters, stages, pages } = await fetchAll()
   const stage = stages.find((s) => s.slug === stageSlug)
   if (!stage) return null
   const chapter = chapters.find((ch) => ch.id === stage.chapter_id)
@@ -130,7 +154,7 @@ export async function getStageBundle(stageSlug: string): Promise<StageBundle | n
     })
 
   // 다음 스테이지: 전역 평탄 시퀀스에서 현재 다음
-  const flat = flattenStages(continents, chapters, stages)
+  const flat = flattenStages(planets, continents, chapters, stages)
   const idx = flat.findIndex((s) => s.id === stage.id)
   const next = idx >= 0 ? flat[idx + 1] ?? null : null
 

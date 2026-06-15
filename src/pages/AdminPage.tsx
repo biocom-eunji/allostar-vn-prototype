@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { bumpAssetEpoch, isSupabaseConfigured, storageUrl } from '../lib/supabase'
-import type { Chapter, Continent, Stage } from '../lib/types'
+import type { Chapter, Continent, Planet, Stage } from '../lib/types'
 import {
   deleteAsset,
   deleteChapter,
   deleteContinent,
+  deletePlanet,
   deleteStage,
   getUsedAssetKeys,
   listChapters,
   listContinents,
+  listPlanets,
   listStages,
   errMsg,
   listStorageKeys,
   uploadAsset,
   upsertChapter,
   upsertContinent,
+  upsertPlanet,
   upsertStage,
 } from '../lib/adminApi'
 import { useAuth } from '../admin/useAuth'
@@ -126,9 +129,11 @@ function uniqueSlug(base: string, taken: Set<string>): string {
 }
 
 function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
+  const [planets, setPlanets] = useState<Planet[]>([])
   const [continents, setContinents] = useState<Continent[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [stages, setStages] = useState<Stage[]>([])
+  const [selPlanet, setSelPlanet] = useState<Planet | null>(null)
   const [selCont, setSelCont] = useState<Continent | null>(null)
   const [selChap, setSelChap] = useState<Chapter | null>(null)
   const [selStage, setSelStage] = useState<Stage | null>(null)
@@ -175,14 +180,23 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
     }
   }, [])
 
-  const refreshContinents = useCallback(async () => {
-    setContinents(await listContinents())
+  const refreshPlanets = useCallback(async () => {
+    setPlanets(await listPlanets())
   }, [])
 
   useEffect(() => {
-    refreshContinents().catch((e) => setErr(String(e)))
+    refreshPlanets().catch((e) => setErr(String(e)))
     refreshAssets()
-  }, [refreshContinents, refreshAssets])
+  }, [refreshPlanets, refreshAssets])
+
+  // 행성 → 대륙 로드
+  useEffect(() => {
+    if (!selPlanet) {
+      setContinents([])
+      return
+    }
+    listContinents(selPlanet.id).then(setContinents).catch((e) => setErr(String(e)))
+  }, [selPlanet])
 
   useEffect(() => {
     if (!selCont) {
@@ -200,7 +214,10 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
     listStages(selChap.id).then(setStages).catch((e) => setErr(String(e)))
   }, [selChap])
 
-  // 첫 진입 시 대륙 → 챕터 → 스테이지 첫 항목 자동 선택 (선택된 게 없을 때만)
+  // 첫 진입 시 행성 → 대륙 → 챕터 → 스테이지 첫 항목 자동 선택 (선택된 게 없을 때만)
+  useEffect(() => {
+    if (!selPlanet && planets.length) setSelPlanet(planets[0])
+  }, [planets, selPlanet])
   useEffect(() => {
     if (!selCont && continents.length) setSelCont(continents[0])
   }, [continents, selCont])
@@ -213,6 +230,9 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
 
   async function reloadStages() {
     if (selChap) setStages(await listStages(selChap.id))
+  }
+  async function reloadContinents() {
+    if (selPlanet) setContinents(await listContinents(selPlanet.id))
   }
 
   // 챕터 변경 시 오프닝 편집 모드 해제
@@ -233,18 +253,39 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
 
   // import 후 트리 전체 + 열린 에디터 갱신
   async function refreshAfterImport() {
-    await refreshContinents()
+    await refreshPlanets()
+    if (selPlanet) setContinents(await listContinents(selPlanet.id))
     if (selCont) setChapters(await listChapters(selCont.id))
     if (selChap) setStages(await listStages(selChap.id))
     setImportNonce((n) => n + 1)
   }
 
   // ── 생성 핸들러 (인라인 입력 — slug 자동) ──
-  async function addContinent(title: string) {
+  async function addPlanet(title: string) {
     try {
-      const slug = uniqueSlug(slugify(title), new Set(continents.map((c) => c.slug)))
-      await upsertContinent({ title, slug, sense_theme: '', order_index: continents.length + 1 })
-      await refreshContinents()
+      const slug = uniqueSlug(slugify(title), new Set(planets.map((p) => p.slug)))
+      const created = await upsertPlanet({ title, slug, order_index: planets.length + 1 })
+      await refreshPlanets()
+      setSelPlanet(created)
+      notify(`행성 '${title}' 생성됨`)
+    } catch (e) {
+      setErr(`행성 생성 실패: ${String(e)}`)
+    }
+  }
+  async function addContinent(title: string) {
+    if (!selPlanet) return
+    try {
+      // continents.slug 는 전역 unique → 행성 slug를 접두사로 붙여 충돌 방지
+      const base = `${selPlanet.slug}-${slugify(title) || 'continent'}`
+      const slug = uniqueSlug(base, new Set(continents.map((c) => c.slug)))
+      await upsertContinent({
+        planet_id: selPlanet.id,
+        title,
+        slug,
+        sense_theme: '',
+        order_index: continents.length + 1,
+      })
+      await reloadContinents()
       notify(`대륙 '${title}' 생성됨`)
     } catch (e) {
       setErr(`대륙 생성 실패: ${String(e)}`)
@@ -349,28 +390,55 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         {/* 사이드바 — 트리 + 갤러리 (독립 스크롤) */}
         <aside className="min-h-0 space-y-3 overflow-y-auto pr-1">
           <TreeBlock
-            title="대륙"
-            addLabel="대륙 이름"
-            onAdd={addContinent}
-            items={continents.map((c) => ({
-              id: c.id,
-              label: c.title,
-              active: selCont?.id === c.id,
+            title="행성"
+            addLabel="행성 이름"
+            onAdd={addPlanet}
+            items={planets.map((p) => ({
+              id: p.id,
+              label: p.title,
+              active: selPlanet?.id === p.id,
               onSelect: () => {
                 if (!confirmDiscard()) return
-                setSelCont(c)
+                setSelPlanet(p)
+                setSelCont(null)
                 setSelChap(null)
                 setSelStage(null)
               },
               onDelete: async () => {
-                if (!confirm(`'${c.title}' 삭제? (하위 전부 삭제)`)) return
-                await deleteContinent(c.id)
+                if (!confirm(`행성 '${p.title}' 삭제? (하위 대륙·챕터·스테이지 전부 삭제)`)) return
+                await deletePlanet(p.id)
+                setSelPlanet(null)
                 setSelCont(null)
-                await refreshContinents()
-                notify('대륙 삭제됨')
+                await refreshPlanets()
+                notify('행성 삭제됨')
               },
             }))}
           />
+          {selPlanet && (
+            <TreeBlock
+              title="대륙"
+              addLabel="대륙 이름"
+              onAdd={addContinent}
+              items={continents.map((c) => ({
+                id: c.id,
+                label: c.title,
+                active: selCont?.id === c.id,
+                onSelect: () => {
+                  if (!confirmDiscard()) return
+                  setSelCont(c)
+                  setSelChap(null)
+                  setSelStage(null)
+                },
+                onDelete: async () => {
+                  if (!confirm(`'${c.title}' 삭제? (하위 전부 삭제)`)) return
+                  await deleteContinent(c.id)
+                  setSelCont(null)
+                  await reloadContinents()
+                  notify('대륙 삭제됨')
+                },
+              }))}
+            />
+          )}
           {selCont && (
             <TreeBlock
               title="챕터"
@@ -472,7 +540,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
           />
         ) : (
           <div className="col-span-2 flex items-center justify-center rounded-lg border border-dashed border-white/15 text-white/40">
-            왼쪽에서 대륙 → 챕터 → 스테이지를 선택하거나 새로 만드세요.
+            왼쪽에서 행성 → 대륙 → 챕터 → 스테이지를 선택하거나 새로 만드세요.
           </div>
         )}
       </div>
@@ -581,7 +649,7 @@ function ExcelImport({
       const s = await applyStoryImport(stages)
       onDone()
       notify(
-        `반영 완료 ✓ 대륙+${s.continentsCreated} 챕터+${s.chaptersCreated} · ` +
+        `반영 완료 ✓ 행성+${s.planetsCreated} 대륙+${s.continentsCreated} 챕터+${s.chaptersCreated} · ` +
           `스테이지 신규${s.stagesCreated}/수정${s.stagesUpdated} · 페이지${s.pagesWritten}`,
       )
     } catch (e) {

@@ -1,11 +1,18 @@
-import type { Chapter, Continent, Page, Stage } from './types'
+import type { Chapter, Continent, Page, Planet, Stage } from './types'
 
 // 로컬 시드 (§6) — supabase/seed.sql 과 동일한 콘텐츠.
 // Supabase 미설정 시 이 데이터로 즉시 플레이된다.
 
+export const planets: Planet[] = [
+  { id: 'planet-allostar', slug: 'allostar', title: '알로스타', order_index: 1 },
+  { id: 'planet-burning', slug: 'burning', title: '버닝', order_index: 2 },
+  { id: 'planet-glow', slug: 'glow', title: '글로우', order_index: 3 },
+]
+
 export const continents: Continent[] = [
   {
     id: 'cont-starlight-forest',
+    planet_id: 'planet-allostar',
     slug: 'starlight-forest',
     title: '별빛 숲',
     sense_theme: '색',

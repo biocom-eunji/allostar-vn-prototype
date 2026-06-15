@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Chapter, Continent, Page, Stage } from './types'
+import type { Chapter, Continent, Page, Planet, Stage } from './types'
 
 // Supabase/Postgrest 에러는 Error 인스턴스가 아니라 {message,details,hint,code} 객체다.
 // String()하면 "[object Object]"가 되므로 사람이 읽을 수 있게 직렬화한다.
@@ -29,8 +29,16 @@ function db() {
 }
 
 // ── 조회 ──
-export async function listContinents(): Promise<Continent[]> {
-  const { data, error } = await db().from('continents').select('*').order('order_index')
+export async function listPlanets(): Promise<Planet[]> {
+  const { data, error } = await db().from('planets').select('*').order('order_index')
+  if (error) throw error
+  return (data ?? []) as Planet[]
+}
+
+export async function listContinents(planetId?: string): Promise<Continent[]> {
+  let q = db().from('continents').select('*').order('order_index')
+  if (planetId) q = q.eq('planet_id', planetId)
+  const { data, error } = await q
   if (error) throw error
   return (data ?? []) as Continent[]
 }
@@ -67,6 +75,16 @@ export async function listPages(stageId: string): Promise<Page[]> {
 }
 
 // ── 생성/수정/삭제 ──
+export async function upsertPlanet(p: Partial<Planet>): Promise<Planet> {
+  const { data, error } = await db().from('planets').upsert(p).select().single()
+  if (error) throw error
+  return data as Planet
+}
+export async function deletePlanet(id: string) {
+  const { error } = await db().from('planets').delete().eq('id', id)
+  if (error) throw error
+}
+
 export async function upsertContinent(c: Partial<Continent>): Promise<Continent> {
   const { data, error } = await db().from('continents').upsert(c).select().single()
   if (error) throw error

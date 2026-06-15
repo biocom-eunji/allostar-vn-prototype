@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx-js-style'
 import { supabase } from '../lib/supabase'
-import type { Chapter, Continent, Page, Stage } from '../lib/types'
+import type { Chapter, Continent, Page, Planet, Stage } from '../lib/types'
 
 export type ExportScope =
   | { kind: 'all' }
@@ -9,6 +9,7 @@ export type ExportScope =
 
 // 컬럼 순서는 import(importExcel.ts)와 1:1 대응해야 한다.
 const HEADERS = [
+  '행성',
   '대륙',
   '챕터',
   '스테이지 한글명',
@@ -35,14 +36,16 @@ function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
 
 async function fetchAll() {
   if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.')
-  const [c, ch, st, pg] = await Promise.all([
+  const [pl, c, ch, st, pg] = await Promise.all([
+    supabase.from('planets').select('*').order('order_index'),
     supabase.from('continents').select('*').order('order_index'),
     supabase.from('chapters').select('*').order('order_index'),
     supabase.from('stages').select('*').order('order_index'),
     supabase.from('pages').select('*'),
   ])
-  for (const r of [c, ch, st, pg]) if (r.error) throw r.error
+  for (const r of [pl, c, ch, st, pg]) if (r.error) throw r.error
   return {
+    planets: (pl.data ?? []) as Planet[],
     continents: (c.data ?? []) as Continent[],
     chapters: (ch.data ?? []) as Chapter[],
     stages: (st.data ?? []) as Stage[],
@@ -50,37 +53,42 @@ async function fetchAll() {
   }
 }
 
-// 범위에 맞춰 행을 평탄화: 대륙 → 챕터 → 스테이지(order) → 구간(진입 먼저) → 페이지 순서
+// 범위에 맞춰 행을 평탄화: 행성 → 대륙 → 챕터 → 스테이지(order) → 구간(진입 먼저) → 페이지 순서
 function buildRows(
   data: Awaited<ReturnType<typeof fetchAll>>,
   scope: ExportScope,
 ): (string | number)[][] {
   const rows: (string | number)[][] = []
 
-  const continents = [...data.continents].sort((a, b) => a.order_index - b.order_index)
-  for (const cont of continents) {
-    const chapters = data.chapters
-      .filter((ch) => ch.continent_id === cont.id)
+  const planets = [...data.planets].sort((a, b) => a.order_index - b.order_index)
+  for (const planet of planets) {
+    const continents = data.continents
+      .filter((c) => c.planet_id === planet.id)
       .sort((a, b) => a.order_index - b.order_index)
-    for (const ch of chapters) {
-      // 범위 필터
-      if (scope.kind === 'continent' && cont.id !== scope.continentId) continue
-      if (scope.kind === 'chapter' && ch.id !== scope.chapterId) continue
-
-      const stages = data.stages
-        .filter((s) => s.chapter_id === ch.id)
+    for (const cont of continents) {
+      const chapters = data.chapters
+        .filter((ch) => ch.continent_id === cont.id)
         .sort((a, b) => a.order_index - b.order_index)
-      for (const st of stages) {
-        const pages = data.pages
-          .filter((p) => p.stage_id === st.id)
-          .sort((a, b) => {
-            if (a.phase !== b.phase) return a.phase === 'intro' ? -1 : 1
-            return a.order_index - b.order_index
-          })
-        for (const p of pages) {
-          rows.push([
-            cont.title ?? '',
-            ch.title ?? '',
+      for (const ch of chapters) {
+        // 범위 필터
+        if (scope.kind === 'continent' && cont.id !== scope.continentId) continue
+        if (scope.kind === 'chapter' && ch.id !== scope.chapterId) continue
+
+        const stages = data.stages
+          .filter((s) => s.chapter_id === ch.id)
+          .sort((a, b) => a.order_index - b.order_index)
+        for (const st of stages) {
+          const pages = data.pages
+            .filter((p) => p.stage_id === st.id)
+            .sort((a, b) => {
+              if (a.phase !== b.phase) return a.phase === 'intro' ? -1 : 1
+              return a.order_index - b.order_index
+            })
+          for (const p of pages) {
+            rows.push([
+              planet.title ?? '',
+              cont.title ?? '',
+              ch.title ?? '',
             st.title ?? '',
             st.slug ?? '',
             st.order_index ?? '',
@@ -98,7 +106,8 @@ function buildRows(
             st.mission?.label ?? '',
             st.mission?.cta ?? '',
             p.speaker_is_user ? 'Y' : '',
-          ])
+            ])
+          }
         }
       }
     }
@@ -121,6 +130,7 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
 
   // 열 너비 (대사 컬럼 넓게)
   ws['!cols'] = [
+    { wch: 10 }, // 행성
     { wch: 12 }, // 대륙
     { wch: 16 }, // 챕터
     { wch: 18 }, // 스테이지 한글명
@@ -142,7 +152,7 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
   ]
 
   const range = XLSX.utils.decode_range(ws['!ref'] as string)
-  const DASA_COL = 8 // I열(대사) 0-based
+  const DASA_COL = 9 // J열(대사) 0-based — 행성 컬럼 추가로 +1
   for (let R = range.s.r; R <= range.e.r; R++) {
     for (let C = range.s.c; C <= range.e.c; C++) {
       const addr = XLSX.utils.encode_cell({ r: R, c: C })

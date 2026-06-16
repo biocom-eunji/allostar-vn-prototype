@@ -36,7 +36,10 @@ export function StageView({
           key={`ground-${groundKey}`}
           bucket="backgrounds"
           assetKey={groundKey}
-          className="pixelated absolute inset-x-0 bottom-0 h-[26%] w-full animate-fadeIn object-cover object-top"
+          // 원형 대지: 원래 비율 유지(object-cover 제거)한 채 크게 확대(w-200%)하고
+          // 화면 아래로 깊게 내려(bottom-[-85%]) 위쪽 곡선만 보이게 → 둥근 지면처럼.
+          // overflow-hidden이 화면 밖(아래·양옆)으로 넘친 부분을 자른다.
+          className="pixelated absolute bottom-[-60%] left-1/2 h-auto w-[200%] max-w-none -translate-x-1/2 animate-fadeIn"
         />
       )}
 

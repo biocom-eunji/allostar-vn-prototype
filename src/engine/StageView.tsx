@@ -52,8 +52,8 @@ export function StageView({
           key={`${c.asset_key}-${c.position}-${i}`}
           className={`pointer-events-none absolute bottom-[20%] w-[42%] ${POSITION_CLASS[c.position]}`}
         >
-          {/* 접지 그림자 (캐릭터 발밑) */}
-          <div className="absolute inset-x-[14%] bottom-[1%] -z-0 h-[6%] rounded-[50%] bg-black/45 blur-md" />
+          {/* 지면 그림자 (캐릭터 발밑 타원) — 부드럽고 또렷하게 */}
+          <div className="absolute inset-x-[25%] bottom-[15%] h-[7%] rounded-[50%] bg-black/70 blur-sm" />
           <AssetImage
             bucket="characters"
             assetKey={c.asset_key}

@@ -4,6 +4,7 @@ import type { Chapter, Continent, Page, Planet, Stage } from '../lib/types'
 
 export type ExportScope =
   | { kind: 'all' }
+  | { kind: 'planet'; planetId: string }
   | { kind: 'continent'; continentId: string }
   | { kind: 'chapter'; chapterId: string }
 
@@ -62,6 +63,7 @@ function buildRows(
 
   const planets = [...data.planets].sort((a, b) => a.order_index - b.order_index)
   for (const planet of planets) {
+    if (scope.kind === 'planet' && planet.id !== scope.planetId) continue
     const continents = data.continents
       .filter((c) => c.planet_id === planet.id)
       .sort((a, b) => a.order_index - b.order_index)

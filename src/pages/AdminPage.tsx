@@ -372,7 +372,12 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         <h1 className="text-base font-bold">알로스타 어드민</h1>
         <div className="flex items-center gap-3 text-sm">
           <ExcelImport onDone={refreshAfterImport} onError={setErr} notify={notify} />
-          <ExcelExport selCont={selCont} selChap={selChap} onError={setErr} />
+          <ExcelExport
+            selPlanet={selPlanet}
+            selCont={selCont}
+            selChap={selChap}
+            onError={setErr}
+          />
           <Link className="text-white/60 underline" to="/">
             유저 앱
           </Link>
@@ -557,22 +562,26 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   )
 }
 
-// 엑셀 다운로드 — 범위 선택(전체/현재 대륙/현재 챕터) + 버튼
+// 엑셀 다운로드 — 범위 선택(전체/현재 행성/현재 대륙/현재 챕터) + 버튼
 function ExcelExport({
+  selPlanet,
   selCont,
   selChap,
   onError,
 }: {
+  selPlanet: Planet | null
   selCont: Continent | null
   selChap: Chapter | null
   onError: (m: string) => void
 }) {
-  const [scopeKind, setScopeKind] = useState<'all' | 'continent' | 'chapter'>('all')
+  const [scopeKind, setScopeKind] = useState<'all' | 'planet' | 'continent' | 'chapter'>('all')
   const [busy, setBusy] = useState(false)
 
   // 선택 해제되면 범위를 전체로 되돌림
   const effectiveKind =
-    (scopeKind === 'continent' && !selCont) || (scopeKind === 'chapter' && !selChap)
+    (scopeKind === 'planet' && !selPlanet) ||
+    (scopeKind === 'continent' && !selCont) ||
+    (scopeKind === 'chapter' && !selChap)
       ? 'all'
       : scopeKind
 
@@ -580,7 +589,8 @@ function ExcelExport({
     setBusy(true)
     try {
       let scope: ExportScope
-      if (effectiveKind === 'continent' && selCont) scope = { kind: 'continent', continentId: selCont.id }
+      if (effectiveKind === 'planet' && selPlanet) scope = { kind: 'planet', planetId: selPlanet.id }
+      else if (effectiveKind === 'continent' && selCont) scope = { kind: 'continent', continentId: selCont.id }
       else if (effectiveKind === 'chapter' && selChap) scope = { kind: 'chapter', chapterId: selChap.id }
       else scope = { kind: 'all' }
       // xlsx는 무거우므로 클릭 시점에만 동적 로드(코드 스플리팅)
@@ -603,6 +613,9 @@ function ExcelExport({
         title="내보낼 범위"
       >
         <option value="all">전체</option>
+        <option value="planet" disabled={!selPlanet}>
+          현재 행성{selPlanet ? ` (${selPlanet.title})` : ''}
+        </option>
         <option value="continent" disabled={!selCont}>
           현재 대륙{selCont ? ` (${selCont.title})` : ''}
         </option>

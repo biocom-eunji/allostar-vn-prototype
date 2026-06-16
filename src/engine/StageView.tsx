@@ -8,13 +8,15 @@ const POSITION_CLASS: Record<CharacterLayer['position'], string> = {
   right: 'right-5',
 }
 
-// 배경 + 3분할 캐릭터 레이어를 조합해 그리는 무대.
-// 배경(background_key)과 캐릭터(asset_key)는 서로 독립적인 레이어다.
+// 배경 + 대지 + 3분할 캐릭터 레이어를 조합해 그리는 무대.
+// 레이어 순서(아래→위): 배경(background_key) → 대지(ground_key) → 캐릭터(asset_key)
 export function StageView({
   backgroundKey,
+  groundKey,
   characters,
 }: {
   backgroundKey: string
+  groundKey?: string
   characters: CharacterLayer[]
 }) {
   return (
@@ -27,18 +29,32 @@ export function StageView({
         className="pixelated absolute inset-0 h-full w-full animate-fadeIn object-cover"
       />
 
+      {/* 대지(ground) 레이어 — 배경과 캐릭터 사이. 하단에 깔리는 실제 대지 이미지.
+          캐릭터 발끝(bottom-[20%])이 대지 위에 서도록 하단 밴드에 배치. */}
+      {groundKey && (
+        <AssetImage
+          key={`ground-${groundKey}`}
+          bucket="backgrounds"
+          assetKey={groundKey}
+          className="pixelated absolute inset-x-0 bottom-0 h-[26%] w-full animate-fadeIn object-cover object-top"
+        />
+      )}
+
       {/* 캐릭터 레이어 (3분할 슬롯)
           정사각형 업로드 전제 → 각 캐릭터를 화면 폭의 42%로 동일하게 렌더한다.
-          (L/C/R 모두 w-[42%], 정사각형이라 높이도 자동으로 동일) */}
+          (L/C/R 모두 w-[42%], 정사각형이라 높이도 자동으로 동일)
+          발밑 타원 그림자로 지면에 접지시켜 둥둥 떠 보이지 않게 한다. */}
       {characters.map((c, i) => (
         <div
           key={`${c.asset_key}-${c.position}-${i}`}
           className={`pointer-events-none absolute bottom-[20%] w-[42%] ${POSITION_CLASS[c.position]}`}
         >
+          {/* 접지 그림자 (캐릭터 발밑) */}
+          <div className="absolute inset-x-[14%] bottom-[1%] -z-0 h-[6%] rounded-[50%] bg-black/45 blur-md" />
           <AssetImage
             bucket="characters"
             assetKey={c.asset_key}
-            className="pixelated h-auto w-full animate-slideUp"
+            className="pixelated relative h-auto w-full animate-slideUp"
             style={{
               transform: `scaleX(${c.flip ? -1 : 1})`,
               transformOrigin: 'bottom center',

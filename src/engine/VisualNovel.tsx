@@ -39,7 +39,11 @@ export function VisualNovel({ bundle, onNext, preview, initialSection, onHome }:
         if (tappable) advance()
       }}
     >
-      <StageView backgroundKey={state.backgroundKey} characters={state.characters} />
+      <StageView
+        backgroundKey={state.backgroundKey}
+        groundKey={state.groundKey}
+        characters={state.characters}
+      />
 
       {/* 상단 바: (옵션) 목록 버튼 + 스테이지 타이틀 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-3 text-xs text-white/70">

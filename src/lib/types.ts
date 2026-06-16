@@ -21,6 +21,7 @@ export type Page = {
   phase: 'intro' | 'outro'
   order_index: number
   background_key: string
+  ground_key: string // 대지(바닥) 이미지 키. 빈값이면 대지 없음 (backgrounds 버킷 공용)
   characters: CharacterLayer[]
   speaker: string | null // null/빈값이면 내레이션
   speaker_is_user: boolean // 화자가 사용자(주인공)면 true → 대사 노란색

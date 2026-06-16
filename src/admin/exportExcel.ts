@@ -29,6 +29,7 @@ const HEADERS = [
   '미션 label',
   '미션 cta',
   '사용자대사', // Y면 화자가 사용자(주인공) → 노란색
+  '대지 이미지명', // 페이지 바닥 이미지 (backgrounds 버킷 키)
 ]
 
 function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
@@ -108,6 +109,7 @@ function buildRows(
             st.mission?.label ?? '',
             st.mission?.cta ?? '',
             p.speaker_is_user ? 'Y' : '',
+            p.ground_key ?? '',
             ])
           }
         }
@@ -151,6 +153,7 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
     { wch: 30 }, // 미션 label
     { wch: 10 }, // 미션 cta
     { wch: 8 }, // 사용자대사
+    { wch: 18 }, // 대지 이미지명
   ]
 
   const range = XLSX.utils.decode_range(ws['!ref'] as string)

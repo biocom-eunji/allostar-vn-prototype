@@ -6,6 +6,7 @@ export type FlowSection = 'intro' | 'mission' | 'outro' | 'end'
 export type FlowState = {
   section: FlowSection
   backgroundKey: string
+  groundKey: string
   characters: CharacterLayer[]
   speaker: string | null
   speakerIsUser: boolean // 화자가 사용자(주인공) → 노란색
@@ -44,20 +45,24 @@ export function useStageFlow(bundle: StageBundle, initialSection?: FlowSection) 
   const lastIntro = intro[intro.length - 1]
   const lastOutro = outro[outro.length - 1]
 
-  function resolveStageView(): { backgroundKey: string; characters: CharacterLayer[] } {
-    if (section === 'intro' && currentPage) {
-      return { backgroundKey: currentPage.background_key, characters: currentPage.characters }
+  function resolveStageView(): {
+    backgroundKey: string
+    groundKey: string
+    characters: CharacterLayer[]
+  } {
+    if ((section === 'intro' || section === 'outro') && currentPage) {
+      return {
+        backgroundKey: currentPage.background_key,
+        groundKey: currentPage.ground_key ?? '',
+        characters: currentPage.characters,
+      }
     }
-    if (section === 'outro' && currentPage) {
-      return { backgroundKey: currentPage.background_key, characters: currentPage.characters }
+    const p = section === 'mission' ? (lastIntro ?? lastOutro) : (lastOutro ?? lastIntro)
+    return {
+      backgroundKey: p?.background_key ?? '',
+      groundKey: p?.ground_key ?? '',
+      characters: p?.characters ?? [],
     }
-    if (section === 'mission') {
-      const p = lastIntro ?? lastOutro
-      return { backgroundKey: p?.background_key ?? '', characters: p?.characters ?? [] }
-    }
-    // end
-    const p = lastOutro ?? lastIntro
-    return { backgroundKey: p?.background_key ?? '', characters: p?.characters ?? [] }
   }
 
   const view = resolveStageView()
@@ -111,6 +116,7 @@ export function useStageFlow(bundle: StageBundle, initialSection?: FlowSection) 
   const state: FlowState = {
     section,
     backgroundKey: view.backgroundKey,
+    groundKey: view.groundKey,
     characters: view.characters,
     speaker: currentPage?.speaker ?? null,
     speakerIsUser: currentPage?.speaker_is_user ?? false,

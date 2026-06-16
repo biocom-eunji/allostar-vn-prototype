@@ -146,6 +146,7 @@ export async function replacePages(stageId: string, pages: Partial<Page>[]): Pro
     phase: p.phase,
     order_index: p.order_index ?? 0,
     background_key: p.background_key ?? '',
+    ground_key: p.ground_key ?? '',
     characters: p.characters ?? [],
     speaker: p.speaker ?? null,
     speaker_is_user: p.speaker_is_user ?? false,

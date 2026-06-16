@@ -19,6 +19,7 @@ const SLOTS: CharacterLayer['position'][] = ['left', 'center', 'right']
 type EditorPage = {
   phase: 'intro' | 'outro'
   background_key: string
+  ground_key: string
   characters: CharacterLayer[]
   speaker: string
   speakerIsUser: boolean
@@ -35,6 +36,7 @@ function toEditorPage(p: Page): EditorPage {
     characters: p.characters ?? [],
     speaker: p.speaker ?? '',
     speakerIsUser: p.speaker_is_user ?? false,
+    ground_key: p.ground_key ?? '',
     linesText: (p.lines ?? []).join('\n'),
   }
 }
@@ -42,6 +44,7 @@ function blankPage(phase: 'intro' | 'outro'): EditorPage {
   return {
     phase,
     background_key: '',
+    ground_key: '',
     characters: [],
     speaker: '',
     speakerIsUser: false,
@@ -144,6 +147,12 @@ export function StageEditor({
     const i = sel.idx
     setPages((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)))
   }
+  // 선택 페이지의 대지를 스테이지 전체 페이지에 일괄 적용
+  function applyGroundToStage() {
+    if (!selPage) return
+    const g = selPage.ground_key
+    setPages((prev) => prev.map((p) => ({ ...p, ground_key: g })))
+  }
   function setSlot(slot: CharacterLayer['position'], assetKey: string) {
     if (!selPage) return
     const others = selPage.characters.filter((c) => c.position !== slot)
@@ -237,6 +246,7 @@ export function StageEditor({
           phase,
           order_index: i + 1,
           background_key: p.background_key,
+          ground_key: p.ground_key,
           characters: p.characters,
           speaker: p.speaker || null,
           speaker_is_user: p.speakerIsUser,
@@ -287,6 +297,7 @@ export function StageEditor({
           phase: p.phase,
           order_index: counters[p.phase],
           background_key: p.background_key,
+          ground_key: p.ground_key,
           characters: p.characters,
           speaker: p.speaker || null,
           speaker_is_user: p.speakerIsUser,
@@ -482,6 +493,24 @@ export function StageEditor({
                 onChange={(v) => patchSelPage({ background_key: v })}
               />
             </Field>
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs text-white/50">대지(바닥) — 비우면 없음</span>
+                <button
+                  className="btn-xs"
+                  title="이 대지를 스테이지의 모든 페이지에 적용"
+                  onClick={applyGroundToStage}
+                >
+                  스테이지 전체 적용
+                </button>
+              </div>
+              <AssetSelect
+                value={selPage.ground_key}
+                options={bgKeys}
+                allowEmpty
+                onChange={(v) => patchSelPage({ ground_key: v })}
+              />
+            </div>
             <div>
               <span className="mb-1 block text-xs text-white/50">캐릭터 (L / C / R)</span>
               <div className="grid grid-cols-3 gap-2">

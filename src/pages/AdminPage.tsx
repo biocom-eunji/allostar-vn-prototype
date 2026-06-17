@@ -789,15 +789,46 @@ function AssetPanel({
   charKeys: string[]
   usedKeys: Set<string>
 }) {
+  const [query, setQuery] = useState('')
+  const [unusedOnly, setUnusedOnly] = useState(false)
+
   return (
-    <div className="space-y-3 rounded-lg border border-white/10 bg-neutral-900 p-3">
+    <div className="space-y-2 rounded-lg border border-white/10 bg-neutral-900 p-3">
       <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">이미지 인벤토리</h2>
+
+      {/* 검색 + 필터 */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1">
+          <input
+            className="inp text-xs"
+            placeholder="🔎 이름 검색"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button className="btn-xs shrink-0" onClick={() => setQuery('')} title="지우기">
+              ✕
+            </button>
+          )}
+        </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-white/60">
+          <input
+            type="checkbox"
+            className="accent-brand"
+            checked={unusedOnly}
+            onChange={(e) => setUnusedOnly(e.target.checked)}
+          />
+          미사용만 보기
+        </label>
+      </div>
 
       <AssetGroup
         title="배경"
         bucket="backgrounds"
         keys={bgKeys}
         usedKeys={usedKeys}
+        query={query}
+        unusedOnly={unusedOnly}
         onUpload={(files, folder) => onUpload('backgrounds', files, folder)}
         onDelete={(k) => onDelete('backgrounds', k)}
       />
@@ -806,6 +837,8 @@ function AssetPanel({
         bucket="characters"
         keys={charKeys}
         usedKeys={usedKeys}
+        query={query}
+        unusedOnly={unusedOnly}
         transparent
         onUpload={(files, folder) => onUpload('characters', files, folder)}
         onDelete={(k) => onDelete('characters', k)}
@@ -827,6 +860,8 @@ function AssetGroup({
   keys,
   transparent,
   usedKeys,
+  query,
+  unusedOnly,
   onUpload,
   onDelete,
 }: {
@@ -835,11 +870,20 @@ function AssetGroup({
   keys: string[]
   transparent?: boolean
   usedKeys: Set<string>
+  query: string
+  unusedOnly: boolean
   onUpload: (files: File[], folder: string) => void
   onDelete: (key: string) => void
 }) {
   const prefix = bucket === 'backgrounds' ? 'bg' : 'char'
   const unusedCount = keys.filter((k) => !usedKeys.has(k)).length
+
+  // 검색/필터 적용
+  const q = query.trim().toLowerCase()
+  const filtering = q !== '' || unusedOnly
+  const filtered = keys.filter(
+    (k) => (!q || k.toLowerCase().includes(q)) && (!unusedOnly || !usedKeys.has(k)),
+  )
 
   // 폴더별 그룹핑 (루트 '' 먼저, 나머지 가나다순)
   const groups = new Map<string, string[]>()
@@ -888,6 +932,22 @@ function AssetGroup({
 
       {keys.length === 0 ? (
         <p className="px-1 py-2 text-[11px] text-white/30">아직 업로드한 이미지가 없습니다.</p>
+      ) : filtering ? (
+        // 검색/필터 중 → 폴더 무시하고 결과를 평탄하게
+        filtered.length === 0 ? (
+          <p className="px-1 py-2 text-[11px] text-white/30">검색 결과 없음</p>
+        ) : (
+          <div className="space-y-1">
+            <p className="px-1 text-[10px] text-white/35">{filtered.length}개</p>
+            <ThumbGrid
+              keys={filtered}
+              bucket={bucket}
+              transparent={transparent}
+              usedKeys={usedKeys}
+              onDelete={onDelete}
+            />
+          </div>
+        )
       ) : folders.length === 1 && folders[0] === '' ? (
         // 폴더가 없으면 그냥 그리드
         <ThumbGrid

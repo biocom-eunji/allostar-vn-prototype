@@ -147,6 +147,12 @@ export function StageEditor({
     const i = sel.idx
     setPages((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)))
   }
+  // 선택 페이지의 배경을 스테이지 전체 페이지에 일괄 적용
+  function applyBackgroundToStage() {
+    if (!selPage) return
+    const bg = selPage.background_key
+    setPages((prev) => prev.map((p) => ({ ...p, background_key: bg })))
+  }
   // 선택 페이지의 대지를 스테이지 전체 페이지에 일괄 적용
   function applyGroundToStage() {
     if (!selPage) return
@@ -486,13 +492,23 @@ export function StageEditor({
                 <span className="text-yellow-300">노란색으로 표시</span>
               </span>
             </label>
-            <Field label="배경">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs text-white/50">배경</span>
+                <button
+                  className="btn-xs"
+                  title="이 배경을 스테이지의 모든 페이지에 적용"
+                  onClick={applyBackgroundToStage}
+                >
+                  스테이지 전체 적용
+                </button>
+              </div>
               <AssetSelect
                 value={selPage.background_key}
                 options={bgKeys}
                 onChange={(v) => patchSelPage({ background_key: v })}
               />
-            </Field>
+            </div>
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-xs text-white/50">대지(바닥) — 비우면 없음</span>

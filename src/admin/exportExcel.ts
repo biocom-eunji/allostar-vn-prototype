@@ -77,6 +77,33 @@ function buildRows(
         if (scope.kind === 'continent' && cont.id !== scope.continentId) continue
         if (scope.kind === 'chapter' && ch.id !== scope.chapterId) continue
 
+        // 챕터 오프닝 — 스테이지보다 먼저, 구간 '오프닝' 행으로 (배경=이미지, 대사=나래이션)
+        const opening = (ch.opening ?? []) as { background_key?: string; text?: string }[]
+        opening.forEach((s, i) => {
+          rows.push([
+            planet.title ?? '',
+            cont.title ?? '',
+            ch.title ?? '',
+            '', // 스테이지 한글명
+            '', // 스테이지 영어명(slug)
+            '', // 순서
+            '오프닝', // 구간
+            i + 1, // 페이지 순서
+            '', // 화자
+            s.text ?? '', // 대사(나래이션)
+            s.background_key ?? '', // 배경
+            '', // 왼쪽
+            '', // 가운데
+            '', // 오른쪽
+            '', // 미션 type
+            '', // 미션 color
+            '', // 미션 label
+            '', // 미션 cta
+            '', // 사용자대사
+            '', // 대지
+          ])
+        })
+
         const stages = data.stages
           .filter((s) => s.chapter_id === ch.id)
           .sort((a, b) => a.order_index - b.order_index)

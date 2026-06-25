@@ -646,24 +646,26 @@ function ExcelImport({
     setBusy(true)
     try {
       const { parseStoryExcel, applyStoryImport } = await import('../admin/importExcel')
-      const { stages, totalPages } = await parseStoryExcel(file)
-      if (stages.length === 0) {
+      const { stages, openings, totalPages, totalSlides } = await parseStoryExcel(file)
+      if (stages.length === 0 && openings.length === 0) {
         onError('업로드할 데이터가 없습니다.')
         return
       }
       const ok = confirm(
         `엑셀을 스토리에 반영합니다 (병합 모드).\n\n` +
           `· 스테이지 ${stages.length}개 / 페이지 ${totalPages}개\n` +
+          `· 오프닝 ${openings.length}개 챕터 / 슬라이드 ${totalSlides}장\n` +
           `· 같은 slug의 스테이지는 페이지가 파일 내용으로 교체됩니다\n` +
+          `· 오프닝 행이 있는 챕터는 오프닝이 파일 내용으로 교체됩니다\n` +
           `· 파일에 없는 기존 콘텐츠는 그대로 유지됩니다\n\n` +
           `계속할까요?`,
       )
       if (!ok) return
-      const s = await applyStoryImport(stages)
+      const s = await applyStoryImport(stages, openings)
       onDone()
       notify(
         `반영 완료 ✓ 행성+${s.planetsCreated} 대륙+${s.continentsCreated} 챕터+${s.chaptersCreated} · ` +
-          `스테이지 신규${s.stagesCreated}/수정${s.stagesUpdated} · 페이지${s.pagesWritten}`,
+          `스테이지 신규${s.stagesCreated}/수정${s.stagesUpdated} · 페이지${s.pagesWritten} · 오프닝${s.openingsUpdated}`,
       )
     } catch (e) {
       const m = errMsg(e)

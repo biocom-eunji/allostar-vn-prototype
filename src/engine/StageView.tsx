@@ -36,9 +36,9 @@ export function StageView({
           key={`ground-${groundKey}`}
           bucket="backgrounds"
           assetKey={groundKey}
-          // 대지: 화면 하단에 정렬해 이미지의 '바닥' 부분이 보이게(object-bottom).
-          // 캐릭터 발끝(bottom-[20%])이 그 위에 서도록 하단 밴드 높이 조절.
-          className="pixelated absolute inset-x-0 bottom-0 h-[46%] w-full animate-fadeIn object-cover object-bottom"
+          // 대지: 화면 하단 정렬(object-bottom) + 하단 기준 2배 확대(scale-[2] origin-bottom).
+          // 양옆·위로 넘친 부분은 overflow-hidden이 자른다.
+          className="pixelated absolute inset-x-0 bottom-0 h-[46%] w-full origin-bottom scale-[2] animate-fadeIn object-cover object-bottom"
         />
       )}
 

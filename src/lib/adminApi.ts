@@ -202,7 +202,7 @@ export async function deleteAsset(
 export async function getUsedAssetKeys(): Promise<Set<string>> {
   const client = db()
   const [pg, ch] = await Promise.all([
-    client.from('pages').select('background_key,characters'),
+    client.from('pages').select('background_key,ground_key,characters'),
     client.from('chapters').select('opening'),
   ])
   if (pg.error) throw pg.error
@@ -210,6 +210,7 @@ export async function getUsedAssetKeys(): Promise<Set<string>> {
   const used = new Set<string>()
   for (const p of pg.data ?? []) {
     if (p.background_key) used.add(p.background_key as string)
+    if (p.ground_key) used.add(p.ground_key as string)
     for (const c of (p.characters ?? []) as { asset_key?: string }[]) {
       if (c?.asset_key) used.add(c.asset_key)
     }

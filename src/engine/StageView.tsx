@@ -36,9 +36,10 @@ export function StageView({
           key={`ground-${groundKey}`}
           bucket="backgrounds"
           assetKey={groundKey}
-          // 대지: 화면 하단 정렬(object-bottom) + 하단 기준 2배 확대(scale-[2] origin-bottom).
-          // 양옆·위로 넘친 부분은 overflow-hidden이 자른다.
-          className="pixelated absolute inset-x-0 bottom-0 h-[46%] w-full origin-bottom scale-[2] animate-fadeIn object-cover object-bottom"
+          // 구체(행성) 대지: 원형 비율 유지(object-cover 없음) + 거대 확대(w-[400%])해서
+          // 화면 아래로 깊게 내려(bottom-[-200%]) 위쪽 곡선만 보이게 → 완만한 언덕처럼.
+          // 양옆·아래로 넘친 부분은 overflow-hidden이 자른다.
+          className="pixelated absolute bottom-[-200%] left-1/2 h-auto w-[400%] max-w-none -translate-x-1/2 animate-fadeIn"
         />
       )}
 

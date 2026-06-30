@@ -598,7 +598,8 @@ function ExcelExport({
       const n = await exportStoryExcel(scope)
       if (n === 0) onError('내보낼 페이지가 없습니다.')
     } catch (e) {
-      onError(`엑셀 내보내기 실패: ${e instanceof Error ? e.message : String(e)}`)
+      onError(`엑셀 내보내기 실패: ${errMsg(e)}`)
+      console.error('엑셀 내보내기 실패', e)
     } finally {
       setBusy(false)
     }

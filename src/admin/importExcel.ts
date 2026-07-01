@@ -122,38 +122,62 @@ export async function parseStoryExcel(
   const body = aoa.slice(1).filter((r) => r.some((c) => str(c) !== ''))
 
   // 오프닝 행(구간='오프닝')과 스테이지 행 분리
-  const openingRows = body.filter((r) => str(r[C.phase]) === '오프닝')
   const stageRows = body.filter((r) => str(r[C.phase]) !== '오프닝')
 
-  // 오프닝: 챕터(행성+대륙+챕터) 기준 그룹핑
+  // 오프닝 소속 챕터 = 파일에서 바로 뒤따르는 스테이지 행의 (행성/대륙/챕터).
+  // 내보내기는 각 챕터의 [오프닝 행들] 다음에 [그 챕터 스테이지 행들]을 놓으므로,
+  // 오프닝 행의 '챕터' 칸이 스테이지와 달라도 정확히 그 챕터에 귀속된다.
+  function owningChapter(fromIdx: number) {
+    for (let i = fromIdx + 1; i < body.length; i++) {
+      if (str(body[i][C.phase]) !== '오프닝') {
+        return {
+          planet: str(body[i][C.planet]) || '알로스타',
+          continent: str(body[i][C.continent]),
+          chapter: str(body[i][C.chapter]),
+        }
+      }
+    }
+    const r = body[fromIdx]
+    return {
+      planet: str(r[C.planet]) || '알로스타',
+      continent: str(r[C.continent]),
+      chapter: str(r[C.chapter]),
+    }
+  }
   const openOrder: string[] = []
-  const openGroups = new Map<string, unknown[][]>()
-  for (const r of openingRows) {
-    const key = `${str(r[C.planet])} ${str(r[C.continent])} ${str(r[C.chapter])}`
+  const openGroups = new Map<
+    string,
+    { planet: string; continent: string; chapter: string; rows: unknown[][] }
+  >()
+  body.forEach((r, idx) => {
+    if (str(r[C.phase]) !== '오프닝') return
+    const own = owningChapter(idx)
+    const key = `${own.planet} ${own.continent} ${own.chapter}`
     if (!openGroups.has(key)) {
-      openGroups.set(key, [])
+      openGroups.set(key, { ...own, rows: [] })
       openOrder.push(key)
     }
-    openGroups.get(key)!.push(r)
-  }
+    openGroups.get(key)!.rows.push(r)
+  })
   const openings: ParsedOpening[] = []
   let totalSlides = 0
   for (const key of openOrder) {
-    const rows = openGroups.get(key)!
-    const first = rows[0]
-    const planetTitle = str(first[C.planet]) || '알로스타'
-    const continentTitle = str(first[C.continent])
-    const chapterTitle = str(first[C.chapter])
-    if (!planetTitle || !continentTitle || !chapterTitle) {
-      throw new Error('오프닝 행에 행성/대륙/챕터 이름이 비어있습니다.')
+    const g = openGroups.get(key)!
+    if (!g.continent || !g.chapter) {
+      throw new Error('오프닝의 소속 대륙/챕터를 결정할 수 없습니다.')
     }
-    const slides = rows
+    const slides = g.rows
       .slice()
       .sort((a, b) => num(a[C.pageOrder], 0) - num(b[C.pageOrder], 0))
       .map((r) => ({ background_key: str(r[C.bg]), text: str(r[C.lines]) }))
       .filter((s) => s.background_key || s.text)
     totalSlides += slides.length
-    openings.push({ planetTitle, continentTitle, chapterTitle, slides })
+    openings.push({
+      planetTitle: g.planet,
+      continentTitle: g.continent,
+      chapterTitle: g.chapter,
+      slides,
+    })
   }
 
   // 스테이지: slug 기준 그룹핑 (등장 순서 유지)

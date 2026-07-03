@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { bumpAssetEpoch, isSupabaseConfigured, storageUrl } from '../lib/supabase'
+import { loadAssetVersions, isSupabaseConfigured, storageUrl } from '../lib/supabase'
 import type { Chapter, Continent, Planet, Stage } from '../lib/types'
 import {
   deleteAsset,
@@ -172,6 +172,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
 
   const refreshAssets = useCallback(async () => {
     try {
+      await loadAssetVersions(true) // 이미지 버전(수정시각) 갱신 → 교체 즉시 반영
       setBgKeys(await listStorageKeys('backgrounds'))
       setCharKeys(await listStorageKeys('characters'))
       setUsedKeys(await getUsedAssetKeys())
@@ -343,8 +344,7 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
         fails.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
       }
     }
-    bumpAssetEpoch() // 같은 이름 재업로드 시 캐시 무시하고 새 이미지 로딩
-    await refreshAssets()
+    await refreshAssets() // loadAssetVersions(true) 포함 → 같은 이름 교체도 즉시 반영
     if (fails.length) setErr(`일부 업로드 실패 — ${fails.join(' / ')}`)
     notify(
       `${ok}개 업로드 완료${cleanFolder ? ` → 폴더: ${cleanFolder}` : ''}` +

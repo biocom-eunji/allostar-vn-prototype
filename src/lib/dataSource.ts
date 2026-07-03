@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+import { supabase, loadAssetVersions } from './supabase'
 import type { Chapter, Continent, Page, Planet, Stage, StageBundle } from './types'
 import * as seed from './seedData'
 
@@ -20,6 +20,7 @@ async function fetchAll(): Promise<{
       pages: seed.pages,
     }
   }
+  await loadAssetVersions() // 이미지 버전 로드(1회 캐시) → 유저앱도 교체 이미지 반영
   const [pl, c, ch, st, pg] = await Promise.all([
     supabase.from('planets').select('*').order('order_index'),
     supabase.from('continents').select('*').order('order_index'),

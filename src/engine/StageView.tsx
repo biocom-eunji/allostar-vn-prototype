@@ -39,7 +39,7 @@ export function StageView({
           // 구체(행성) 대지: 원형 비율 유지(object-cover 없음) + 거대 확대(w-[400%])해서
           // 화면 아래로 내려(bottom-[-180%]) 위쪽 곡선만 보이게 → 완만한 언덕처럼.
           // 곡선 정상은 화면 하단 ~45% 높이. 양옆·아래로 넘친 부분은 overflow-hidden이 자른다.
-          className="pixelated absolute bottom-[-155%] left-1/2 h-auto w-[350%] max-w-none -translate-x-1/2 animate-fadeIn"
+          className="pixelated absolute bottom-[-148%] left-1/2 h-auto w-[350%] max-w-none -translate-x-1/2 animate-fadeIn"
         />
       )}
 

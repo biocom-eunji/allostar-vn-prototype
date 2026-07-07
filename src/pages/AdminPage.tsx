@@ -8,6 +8,7 @@ import {
   deleteContinent,
   deletePlanet,
   deleteStage,
+  flattenBackgrounds,
   getUsedAssetKeys,
   listChapters,
   listContinents,
@@ -794,10 +795,46 @@ function AssetPanel({
 }) {
   const [query, setQuery] = useState('')
   const [unusedOnly, setUnusedOnly] = useState(false)
+  const [flattening, setFlattening] = useState(false)
+
+  async function onFlatten() {
+    if (
+      !confirm(
+        '배경 이미지를 bg/ 루트로 평탄화합니다.\n' +
+          '· bg/ch1·ch2·ch3/* → bg/* 로 이동(폴더 제거)\n' +
+          '· 모든 배경/대지/오프닝 키를 새 경로로 갱신\n' +
+          '· opening_10~12 충돌은 ch3 것을 15~17로 자동 리네임\n\n진행할까요?',
+      )
+    )
+      return
+    setFlattening(true)
+    try {
+      const r = await flattenBackgrounds()
+      alert(
+        `평탄화 완료\n· 스토리지 이동 ${r.moved}개${r.moveFail ? ` (실패 ${r.moveFail})` : ''}\n` +
+          `· 페이지 ${r.pages}개 · 오프닝 ${r.chapters}개 갱신\n\n새로고침합니다.`,
+      )
+      window.location.reload()
+    } catch (e) {
+      alert('평탄화 실패: ' + errMsg(e))
+    } finally {
+      setFlattening(false)
+    }
+  }
 
   return (
     <div className="space-y-2 rounded-lg border border-white/10 bg-neutral-900 p-3">
-      <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">이미지 인벤토리</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">이미지 인벤토리</h2>
+        <button
+          className="btn-xs shrink-0 disabled:opacity-50"
+          onClick={onFlatten}
+          disabled={flattening}
+          title="배경의 ch1/ch2/ch3 폴더를 없애고 bg/ 루트로 모읍니다 (1회성)"
+        >
+          {flattening ? '평탄화 중…' : '배경 폴더 평탄화'}
+        </button>
+      </div>
 
       {/* 검색 + 필터 */}
       <div className="space-y-1.5">

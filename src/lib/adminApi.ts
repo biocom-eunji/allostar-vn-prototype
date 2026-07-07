@@ -198,6 +198,93 @@ export async function deleteAsset(
   if (error) throw error
 }
 
+// 배경 버킷 폴더 평탄화: bg/ch*/<파일> → bg/<파일> 로 이동 + 모든 DB 키 갱신.
+// (opening_10~12가 ch2·ch3 중복 → ch3 것을 opening_15~17로 리네임해 충돌 회피)
+// 로그인된 어드민 세션 권한으로 스토리지 이동/DB 수정을 수행한다.
+export async function flattenBackgrounds(
+  onProgress?: (msg: string) => void,
+): Promise<{ moved: number; moveFail: number; pages: number; chapters: number }> {
+  const client = db()
+  const BUCKET = 'backgrounds' as const
+  const log = (m: string) => onProgress?.(m)
+
+  const targetKey = (src: string): string => {
+    const parts = src.split('/')
+    if (parts.length <= 2) return src // bg/gaia.png 등 루트 파일은 유지
+    let base = parts[parts.length - 1]
+    if (parts[1] === 'ch3') {
+      const m = base.match(/^opening_(\d+)\.png$/i)
+      if (m && ['10', '11', '12'].includes(m[1])) base = `opening_${Number(m[1]) + 5}.png`
+    }
+    return `bg/${base}`
+  }
+
+  const files = await listStorageKeys(BUCKET)
+  const moves = files.map((f) => [f, targetKey(f)] as const).filter(([a, b]) => a !== b)
+  const targets = moves.map((m) => m[1])
+  const dup = [...new Set(targets.filter((t, i) => targets.indexOf(t) !== i))]
+  if (dup.length) throw new Error('타깃 키 충돌 — 중단: ' + dup.join(', '))
+  const keymap = new Map<string, string>(moves)
+
+  // 1) 스토리지 이동
+  let moved = 0
+  let moveFail = 0
+  for (const [from, to] of moves) {
+    const { error } = await client.storage.from(BUCKET).move(from, to)
+    if (error) {
+      moveFail++
+      log(`⚠ ${from} → ${to}: ${error.message}`)
+    } else {
+      moved++
+      log(`✓ ${from} → ${to}`)
+    }
+  }
+
+  // 2) pages 키 갱신
+  const { data: pages, error: pe } = await client
+    .from('pages')
+    .select('id,background_key,ground_key')
+  if (pe) throw pe
+  let pageCount = 0
+  for (const p of pages ?? []) {
+    const nb = keymap.get(p.background_key as string) ?? (p.background_key as string)
+    const ng = keymap.get(p.ground_key as string) ?? (p.ground_key as string)
+    if (nb !== p.background_key || ng !== p.ground_key) {
+      const { error } = await client
+        .from('pages')
+        .update({ background_key: nb, ground_key: ng })
+        .eq('id', p.id)
+      if (error) throw error
+      pageCount++
+    }
+  }
+
+  // 3) chapters.opening 키 갱신
+  const { data: chapters, error: ce } = await client.from('chapters').select('id,opening')
+  if (ce) throw ce
+  let chapterCount = 0
+  for (const ch of chapters ?? []) {
+    const op = ch.opening as { background_key?: string }[] | null
+    if (!Array.isArray(op) || op.length === 0) continue
+    let changed = false
+    const nop = op.map((s) => {
+      const nk = s.background_key ? keymap.get(s.background_key) : undefined
+      if (nk && nk !== s.background_key) {
+        changed = true
+        return { ...s, background_key: nk }
+      }
+      return s
+    })
+    if (changed) {
+      const { error } = await client.from('chapters').update({ opening: nop }).eq('id', ch.id)
+      if (error) throw error
+      chapterCount++
+    }
+  }
+
+  return { moved, moveFail, pages: pageCount, chapters: chapterCount }
+}
+
 // 콘텐츠에서 실제 사용 중인 이미지 키 집합 (페이지 배경/캐릭터 + 챕터 오프닝 배경)
 export async function getUsedAssetKeys(): Promise<Set<string>> {
   const client = db()

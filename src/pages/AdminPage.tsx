@@ -21,6 +21,7 @@ import {
   upsertPlanet,
   upsertStage,
 } from '../lib/adminApi'
+import type { ImportDiff, ParsedStage, ParsedOpening } from '../admin/importExcel'
 import { useAuth } from '../admin/useAuth'
 import { StageEditor } from '../admin/StageEditor'
 import { ChapterOpeningEditor } from '../admin/ChapterOpeningEditor'
@@ -672,59 +673,178 @@ function ExcelImport({
   notify: (m: string) => void
 }) {
   const [busy, setBusy] = useState(false)
+  // 파싱+diff 계산 완료 후 적용 대기 상태 (미리보기 모달)
+  const [pending, setPending] = useState<{
+    stages: ParsedStage[]
+    openings: ParsedOpening[]
+    diff: ImportDiff
+  } | null>(null)
 
   async function onFile(file: File) {
     setBusy(true)
     try {
-      const { parseStoryExcel, applyStoryImport } = await import('../admin/importExcel')
-      const { stages, openings, totalPages, totalSlides } = await parseStoryExcel(file)
+      const { parseStoryExcel, previewStoryImport } = await import('../admin/importExcel')
+      const { stages, openings } = await parseStoryExcel(file)
       if (stages.length === 0 && openings.length === 0) {
         onError('업로드할 데이터가 없습니다.')
         return
       }
-      const ok = confirm(
-        `엑셀을 스토리에 반영합니다 (병합 모드).\n\n` +
-          `· 스테이지 ${stages.length}개 / 페이지 ${totalPages}개\n` +
-          `· 오프닝 ${openings.length}개 챕터 / 슬라이드 ${totalSlides}장\n` +
-          `· 같은 slug의 스테이지는 페이지가 파일 내용으로 교체됩니다\n` +
-          `· 오프닝 행이 있는 챕터는 오프닝이 파일 내용으로 교체됩니다\n` +
-          `· 파일에 없는 기존 콘텐츠는 그대로 유지됩니다\n\n` +
-          `계속할까요?`,
-      )
-      if (!ok) return
-      const s = await applyStoryImport(stages, openings)
+      const diff = await previewStoryImport(stages, openings)
+      setPending({ stages, openings, diff }) // 바로 적용하지 않고 미리보기부터
+    } catch (e) {
+      onError(importErr(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function apply() {
+    if (!pending) return
+    setBusy(true)
+    try {
+      const { applyStoryImport } = await import('../admin/importExcel')
+      const s = await applyStoryImport(pending.stages, pending.openings)
+      setPending(null)
       onDone()
       notify(
         `반영 완료 ✓ 행성+${s.planetsCreated} 대륙+${s.continentsCreated} 챕터+${s.chaptersCreated} · ` +
           `스테이지 신규${s.stagesCreated}/수정${s.stagesUpdated} · 페이지${s.pagesWritten} · 오프닝${s.openingsUpdated}`,
       )
     } catch (e) {
-      const m = errMsg(e)
-      onError(
-        m.includes('speaker_is_user')
-          ? `엑셀 업로드 실패: ${m}\n→ DB에 speaker_is_user 컬럼을 추가해야 합니다(마이그레이션 SQL 실행).`
-          : `엑셀 업로드 실패: ${m}`,
-      )
+      onError(importErr(e))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <label className="btn-sm cursor-pointer whitespace-nowrap" title="다운로드 양식 그대로 업로드">
-      {busy ? '반영 중…' : '⬆ 엑셀'}
-      <input
-        type="file"
-        accept=".xlsx,.xls"
-        className="hidden"
-        disabled={busy}
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = '' // 같은 파일 재업로드 가능하도록 리셋
-          if (f) onFile(f)
-        }}
-      />
-    </label>
+    <>
+      <label className="btn-sm cursor-pointer whitespace-nowrap" title="다운로드 양식 그대로 업로드">
+        {busy && !pending ? '분석 중…' : '⬆ 엑셀'}
+        <input
+          type="file"
+          accept=".xlsx,.xls"
+          className="hidden"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = '' // 같은 파일 재업로드 가능하도록 리셋
+            if (f) onFile(f)
+          }}
+        />
+      </label>
+      {pending && (
+        <ImportPreview
+          diff={pending.diff}
+          busy={busy}
+          onCancel={() => setPending(null)}
+          onApply={apply}
+        />
+      )}
+    </>
+  )
+}
+
+function importErr(e: unknown): string {
+  const m = errMsg(e)
+  return m.includes('speaker_is_user')
+    ? `엑셀 업로드 실패: ${m}\n→ DB에 speaker_is_user 컬럼을 추가해야 합니다(마이그레이션 SQL 실행).`
+    : `엑셀 업로드 실패: ${m}`
+}
+
+// 임포트 적용 전 diff 미리보기 모달 — 무엇이 생성/수정되고 어떤 페이지가 교체되는지 확인
+function ImportPreview({
+  diff,
+  busy,
+  onCancel,
+  onApply,
+}: {
+  diff: ImportDiff
+  busy: boolean
+  onCancel: () => void
+  onApply: () => void
+}) {
+  const stat = (label: string, n: number, tone?: 'create' | 'update') => (
+    <div className="rounded-lg border border-white/10 bg-neutral-800 px-3 py-2 text-center">
+      <div
+        className={`text-lg font-bold ${
+          n === 0 ? 'text-white/30' : tone === 'update' ? 'text-amber-300' : 'text-brand'
+        }`}
+      >
+        {n}
+      </div>
+      <div className="text-[11px] text-white/50">{label}</div>
+    </div>
+  )
+  const list = (title: string, items: string[], tone?: 'update') =>
+    items.length > 0 && (
+      <details className="rounded border border-white/10 bg-neutral-800/50">
+        <summary className={`cursor-pointer px-3 py-1.5 text-xs font-semibold ${tone === 'update' ? 'text-amber-300' : 'text-white/70'}`}>
+          {title} <span className="text-white/40">({items.length})</span>
+        </summary>
+        <ul className="max-h-40 space-y-0.5 overflow-y-auto px-3 pb-2 text-[11px] text-white/60">
+          {items.map((it, i) => (
+            <li key={i} className="truncate">
+              {it}
+            </li>
+          ))}
+        </ul>
+      </details>
+    )
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-xl border border-white/15 bg-neutral-900 shadow-2xl">
+        <div className="border-b border-white/10 px-4 py-3">
+          <h2 className="text-sm font-bold">엑셀 임포트 미리보기 (병합)</h2>
+          <p className="mt-0.5 text-[11px] text-white/40">
+            적용 전 변경 내역입니다. 파일에 없는 기존 콘텐츠는 그대로 유지됩니다.
+          </p>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="grid grid-cols-3 gap-2">
+            {stat('행성 신규', diff.planetsCreate.length)}
+            {stat('대륙 신규', diff.continentsCreate.length)}
+            {stat('챕터 신규', diff.chaptersCreate.length)}
+            {stat('스테이지 신규', diff.stagesCreate.length)}
+            {stat('스테이지 수정', diff.stagesUpdate.length, 'update')}
+            {stat('오프닝 교체', diff.openingsUpdate.length, 'update')}
+          </div>
+          <p className="text-center text-[11px] text-white/45">
+            총 페이지 {diff.totalPages}개 · 오프닝 슬라이드 {diff.totalSlides}장
+          </p>
+
+          {diff.stagesUpdate.length > 0 && (
+            <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+              ⚠️ 기존 스테이지 {diff.stagesUpdate.length}개의 페이지가 파일 내용으로 <b>완전히 교체</b>됩니다(기존 페이지 삭제 후 재삽입). 아래 목록에서 확인하세요.
+            </p>
+          )}
+
+          <div className="space-y-1.5">
+            {list('행성 신규', diff.planetsCreate)}
+            {list('대륙 신규', diff.continentsCreate)}
+            {list('챕터 신규', diff.chaptersCreate)}
+            {list('스테이지 신규', diff.stagesCreate)}
+            {list('스테이지 수정(페이지 교체)', diff.stagesUpdate, 'update')}
+            {list('오프닝 교체', diff.openingsUpdate, 'update')}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-white/10 px-4 py-3">
+          <button className="btn-sm" onClick={onCancel} disabled={busy}>
+            취소
+          </button>
+          <button
+            className="btn-sm bg-brand text-white hover:bg-brand-dark disabled:opacity-50"
+            onClick={onApply}
+            disabled={busy}
+          >
+            {busy ? '반영 중…' : '적용'}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

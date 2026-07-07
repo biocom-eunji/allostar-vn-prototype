@@ -284,6 +284,95 @@ export async function parseStoryExcel(
   return { stages, openings, totalPages, totalSlides }
 }
 
+// ── 미리보기(diff): 쓰기 없이 무엇이 생성/수정될지 계산 ──
+export type ImportDiff = {
+  planetsCreate: string[]
+  continentsCreate: string[]
+  chaptersCreate: string[]
+  stagesCreate: string[]
+  stagesUpdate: string[] // 기존 스테이지 — 페이지가 파일 내용으로 교체됨(기존 삭제)
+  openingsUpdate: string[]
+  totalPages: number
+  totalSlides: number
+}
+
+export async function previewStoryImport(
+  stages: ParsedStage[],
+  openings: ParsedOpening[] = [],
+): Promise<ImportDiff> {
+  if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.')
+  const [pl, c, ch, st] = await Promise.all([
+    supabase.from('planets').select('id,title'),
+    supabase.from('continents').select('id,title,planet_id'),
+    supabase.from('chapters').select('id,title,continent_id'),
+    supabase.from('stages').select('slug'),
+  ])
+  for (const r of [pl, c, ch, st]) if (r.error) throw r.error
+
+  // 기존 데이터를 '정규화 제목 경로' 키로 인덱싱 (신규 여부 판정용)
+  const planetTitleById = new Map<string, string>()
+  for (const p of pl.data ?? []) planetTitleById.set(p.id, norm(p.title))
+  const contKeyById = new Map<string, string>() // contId -> "planet|cont"
+  for (const x of c.data ?? []) {
+    contKeyById.set(x.id, `${planetTitleById.get(x.planet_id) ?? ''}|${norm(x.title)}`)
+  }
+  const existPlanets = new Set<string>(planetTitleById.values())
+  const existConts = new Set<string>(contKeyById.values())
+  const existChaps = new Set<string>() // "planet|cont|chap"
+  for (const x of ch.data ?? []) {
+    const ck = contKeyById.get(x.continent_id)
+    if (ck) existChaps.add(`${ck}|${norm(x.title)}`)
+  }
+  const existStages = new Set<string>((st.data ?? []).map((x) => x.slug))
+
+  const diff: ImportDiff = {
+    planetsCreate: [],
+    continentsCreate: [],
+    chaptersCreate: [],
+    stagesCreate: [],
+    stagesUpdate: [],
+    openingsUpdate: [],
+    totalPages: 0,
+    totalSlides: 0,
+  }
+  const seenP = new Set<string>()
+  const seenC = new Set<string>()
+  const seenCh = new Set<string>()
+
+  // 계층(행성/대륙/챕터) 신규 생성 여부를 파일 등장 순서대로 누적(중복 카운트 방지)
+  function touch(planetT: string, contT: string, chapT: string) {
+    const pk = norm(planetT)
+    if (!existPlanets.has(pk) && !seenP.has(pk)) {
+      diff.planetsCreate.push(planetT)
+      seenP.add(pk)
+    }
+    const ck = `${pk}|${norm(contT)}`
+    if (!existConts.has(ck) && !seenC.has(ck)) {
+      diff.continentsCreate.push(`${planetT} / ${contT}`)
+      seenC.add(ck)
+    }
+    const chk = `${ck}|${norm(chapT)}`
+    if (!existChaps.has(chk) && !seenCh.has(chk)) {
+      diff.chaptersCreate.push(`${contT} › ${chapT}`)
+      seenCh.add(chk)
+    }
+  }
+
+  for (const ps of stages) {
+    touch(ps.planetTitle, ps.continentTitle, ps.chapterTitle)
+    diff.totalPages += ps.pages.length
+    const label = `${ps.stageTitle} (${ps.slug})`
+    if (existStages.has(ps.slug)) diff.stagesUpdate.push(label)
+    else diff.stagesCreate.push(label)
+  }
+  for (const op of openings) {
+    touch(op.planetTitle, op.continentTitle, op.chapterTitle)
+    diff.totalSlides += op.slides.length
+    diff.openingsUpdate.push(`${op.chapterTitle} (${op.slides.length}장)`)
+  }
+  return diff
+}
+
 // ── 적용: ParsedStage[] + ParsedOpening[] → DB 병합 upsert ──
 export async function applyStoryImport(
   stages: ParsedStage[],

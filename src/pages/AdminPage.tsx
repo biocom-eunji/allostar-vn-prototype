@@ -369,8 +369,27 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="flex h-screen flex-col bg-neutral-950 text-white">
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
-        <h1 className="text-base font-bold">알로스타 어드민</h1>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="shrink-0 text-base font-bold">알로스타 어드민</h1>
+          <nav className="hidden min-w-0 items-center gap-1 text-xs text-white/40 md:flex">
+            {[
+              selPlanet?.title,
+              selCont?.title,
+              selChap?.title,
+              editingOpening ? '오프닝 편집' : selStage?.title,
+            ]
+              .filter(Boolean)
+              .map((t, i, arr) => (
+                <span key={i} className="flex min-w-0 items-center gap-1">
+                  {i > 0 && <span className="text-white/20">›</span>}
+                  <span className={`truncate ${i === arr.length - 1 ? 'text-white/70' : ''}`}>
+                    {t}
+                  </span>
+                </span>
+              ))}
+          </nav>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 text-sm">
           <ExcelImport onDone={refreshAfterImport} onError={setErr} notify={notify} />
           <ExcelExport
             selPlanet={selPlanet}
@@ -729,6 +748,7 @@ function TreeBlock({
 }) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
+  const [q, setQ] = useState('')
 
   function submit() {
     const v = name.trim()
@@ -741,10 +761,17 @@ function TreeBlock({
     setAdding(false)
   }
 
+  // 항목이 많을 때만 검색창 노출 (행성/대륙 같은 짧은 목록엔 불필요)
+  const searchable = items.length > 8
+  const qq = q.trim().toLowerCase()
+  const filtered = qq ? items.filter((it) => it.label.toLowerCase().includes(qq)) : items
+
   return (
     <div className="rounded-lg border border-white/10 bg-neutral-900 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">{title}</h2>
+        <h2 className="text-xs font-bold uppercase tracking-wide text-white/60">
+          {title} <span className="text-white/30">{items.length}</span>
+        </h2>
         <button className="btn-xs" onClick={() => setAdding((v) => !v)}>
           {adding ? '취소' : '+ 추가'}
         </button>
@@ -767,8 +794,23 @@ function TreeBlock({
           </button>
         </div>
       )}
-      <ul className="space-y-1">
-        {items.map((it) => (
+      {searchable && (
+        <div className="mb-1.5 flex items-center gap-1">
+          <input
+            className="inp text-xs"
+            placeholder={`🔎 ${title} 검색`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button className="btn-xs shrink-0" onClick={() => setQ('')} title="지우기">
+              ✕
+            </button>
+          )}
+        </div>
+      )}
+      <ul className="max-h-64 space-y-1 overflow-y-auto">
+        {filtered.map((it) => (
           <li key={it.id} className="flex items-center gap-0.5">
             <button
               className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-left text-sm ${
@@ -795,6 +837,9 @@ function TreeBlock({
           </li>
         ))}
         {items.length === 0 && <li className="px-2 text-xs text-white/30">없음</li>}
+        {items.length > 0 && filtered.length === 0 && (
+          <li className="px-2 text-xs text-white/30">검색 결과 없음</li>
+        )}
       </ul>
     </div>
   )

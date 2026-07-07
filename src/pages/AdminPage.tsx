@@ -471,6 +471,9 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
               items={chapters.map((ch) => ({
                 id: ch.id,
                 label: ch.title,
+                // 오프닝 제작 추적 — 오프닝 있는 챕터만 뱃지(없으면 아직 미제작)
+                badge: (ch.opening?.length ?? 0) > 0 ? `오프닝 ${ch.opening.length}` : undefined,
+                badgeTone: 'opening' as const,
                 active: selChap?.id === ch.id,
                 onSelect: () => {
                   if (!confirmDiscard()) return
@@ -732,7 +735,7 @@ type TreeItem = {
   onSelect: () => void
   onDelete: () => void
   badge?: string
-  badgeTone?: 'boss' | 'finale'
+  badgeTone?: 'boss' | 'finale' | 'opening'
 }
 
 function TreeBlock({
@@ -825,7 +828,9 @@ function TreeBlock({
                 className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-bold leading-none ${
                   it.badgeTone === 'boss'
                     ? 'bg-red-500/25 text-red-200'
-                    : 'bg-white/10 text-white/45'
+                    : it.badgeTone === 'opening'
+                      ? 'bg-brand/25 text-brand'
+                      : 'bg-white/10 text-white/45'
                 }`}
               >
                 {it.badge}

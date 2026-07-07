@@ -446,6 +446,42 @@ export function StageEditor({
                 />
                 👑 보스전 스테이지 (챕터 최종전)
               </label>
+
+              {/* 보스 전용: 클리어 확률 + 성공/실패 문구 (mission jsonb, 마이그레이션 불필요) */}
+              {isBossMission(mission) && (
+                <div className="space-y-2 rounded border border-red-500/25 bg-red-500/5 p-2">
+                  <Field label="클리어 확률 (%)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      className="inp"
+                      value={mission.clearRate ?? 100}
+                      onChange={(e) =>
+                        setMission({
+                          ...mission,
+                          clearRate: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="성공 시 문구">
+                    <textarea
+                      className="inp min-h-[48px]"
+                      value={mission.successText ?? ''}
+                      onChange={(e) => setMission({ ...mission, successText: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="실패 시 문구 (재도전 안내)">
+                    <textarea
+                      className="inp min-h-[48px]"
+                      value={mission.failText ?? ''}
+                      onChange={(e) => setMission({ ...mission, failText: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 <Field label="type">
                   <input

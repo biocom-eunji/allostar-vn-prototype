@@ -8,11 +8,15 @@ export type CharacterLayer = {
 }
 
 export type Mission = {
-  type: string // 'sleep_record' | 'activity_check' | ... (자유 문자열)
+  type: string // 'sleep_record' | 'activity_check' | 'boss_challenge' | ... (자유 문자열)
   color?: string
   label: string
   cta: string
   mock: boolean
+  // ── 보스전(type='boss_challenge') 전용 (선택) ──
+  clearRate?: number // 클리어 확률 0~100 (고정 %). 미지정 시 100
+  successText?: string // 클리어 시 문구
+  failText?: string // 실패 시 문구
 }
 
 export type Page = {

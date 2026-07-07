@@ -110,6 +110,9 @@ export async function parseStoryExcel(
     mCta: at('미션 cta'),
     userLine: at('사용자대사'),
     ground: at('대지 이미지명'),
+    mClearRate: at('보스 클리어확률'),
+    mSuccess: at('보스 성공문구'),
+    mFail: at('보스 실패문구'),
   }
   // 필수 컬럼만 있으면 OK (대륙/챕터/스테이지 영어명/구간/대사)
   if (C.continent < 0 || C.chapter < 0 || C.slug < 0 || C.phase < 0 || C.lines < 0) {
@@ -214,6 +217,11 @@ export async function parseStoryExcel(
     const mColor = str(first[C.mColor])
     const mLabel = str(first[C.mLabel])
     const mCta = str(first[C.mCta])
+    // 보스 전용 필드 (컬럼이 없으면 at()가 -1 → C.m*가 undefined 인덱스 접근으로 '' 처리)
+    const mClearRaw = C.mClearRate >= 0 ? str(first[C.mClearRate]) : ''
+    const mSuccess = C.mSuccess >= 0 ? str(first[C.mSuccess]) : ''
+    const mFail = C.mFail >= 0 ? str(first[C.mFail]) : ''
+    const isBoss = mType.split('\n').some((t) => t.trim() === 'boss_challenge')
     const mission: Mission | null =
       mType || mLabel || mCta || mColor
         ? {
@@ -222,6 +230,10 @@ export async function parseStoryExcel(
             label: mLabel,
             cta: mCta || '확인',
             mock: true,
+            // 보스전일 때만 확률/성공·실패 문구를 채운다
+            ...(isBoss && mClearRaw !== '' ? { clearRate: num(mClearRaw, 100) } : {}),
+            ...(isBoss && mSuccess ? { successText: mSuccess } : {}),
+            ...(isBoss && mFail ? { failText: mFail } : {}),
           }
         : null
 

@@ -29,6 +29,9 @@ const HEADERS = [
   '미션 cta',
   '사용자대사', // Y면 화자가 사용자(주인공) → 노란색
   '대지 이미지명', // 페이지 바닥 이미지 (backgrounds 버킷 키)
+  '보스 클리어확률', // 보스전(type=boss_challenge) 클리어 확률 0~100
+  '보스 성공문구', // 보스 클리어 시 문구
+  '보스 실패문구', // 보스 실패 시 문구
 ]
 
 function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
@@ -99,6 +102,9 @@ function buildRows(
             '', // 미션 cta
             '', // 사용자대사
             '', // 대지
+            '', // 보스 클리어확률
+            '', // 보스 성공문구
+            '', // 보스 실패문구
           ])
         })
 
@@ -134,6 +140,9 @@ function buildRows(
             st.mission?.cta ?? '',
             p.speaker_is_user ? 'Y' : '',
             p.ground_key ?? '',
+            st.mission?.clearRate ?? '',
+            st.mission?.successText ?? '',
+            st.mission?.failText ?? '',
             ])
           }
         }
@@ -177,6 +186,9 @@ export async function exportStoryExcel(scope: ExportScope): Promise<number> {
     { wch: 10 }, // 미션 cta
     { wch: 8 }, // 사용자대사
     { wch: 18 }, // 대지 이미지명
+    { wch: 12 }, // 보스 클리어확률
+    { wch: 30 }, // 보스 성공문구
+    { wch: 30 }, // 보스 실패문구
   ]
 
   const range = XLSX.utils.decode_range(ws['!ref'] as string)

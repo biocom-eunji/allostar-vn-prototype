@@ -6,14 +6,21 @@ import type { FlowSection } from '../engine/useStageFlow'
 import { AssetSelect } from './AssetSelect'
 
 const MISSION_TYPES = [
+  'boss_challenge', // 보스전 (챕터 최종전)
+  'chapter_finale', // 챕터 마무리
   'sleep_record',
+  'meal_record',
+  'fasting_record',
+  'supplement_record',
   'activity_check',
   'content_browse',
-  'supplement_browse',
-  'fasting_browse',
-  'shopping_browse',
-  'ai_chat',
+  'ai_persona_chat',
 ]
+
+// 보스전 판정 — mission.type 각 줄 중 하나라도 'boss_challenge'면 보스.
+export function isBossMission(m: Mission | null | undefined): boolean {
+  return !!m && m.type.split('\n').some((t) => t.trim() === 'boss_challenge')
+}
 const SLOTS: CharacterLayer['position'][] = ['left', 'center', 'right']
 
 type EditorPage = {
@@ -421,6 +428,24 @@ export function StageEditor({
         {sel.seg === 'mission' ? (
           mission ? (
             <div className="space-y-2 rounded-lg border border-brand/30 bg-neutral-900 p-3">
+              {/* 보스전 토글 — 체크 시 type을 boss_challenge로 지정(직접 타이핑 불필요) */}
+              <label
+                className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs font-bold ${
+                  isBossMission(mission)
+                    ? 'bg-red-500/20 text-red-200'
+                    : 'text-white/60 hover:bg-white/5'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="accent-red-500"
+                  checked={isBossMission(mission)}
+                  onChange={(e) =>
+                    setMission({ ...mission, type: e.target.checked ? 'boss_challenge' : '' })
+                  }
+                />
+                👑 보스전 스테이지 (챕터 최종전)
+              </label>
               <div className="grid grid-cols-2 gap-2">
                 <Field label="type">
                   <input

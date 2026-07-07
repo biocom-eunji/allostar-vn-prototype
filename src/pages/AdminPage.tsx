@@ -493,23 +493,31 @@ function AdminConsole({ onSignOut }: { onSignOut: () => void }) {
               title="스테이지"
               addLabel="스테이지 이름"
               onAdd={addStage}
-              items={stages.map((s) => ({
-                id: s.id,
-                label: s.title,
-                active: selStage?.id === s.id && !editingOpening,
-                onSelect: () => {
-                  if (!confirmDiscard()) return
-                  setEditingOpening(false)
-                  setSelStage(s)
-                },
-                onDelete: async () => {
-                  if (!confirm(`'${s.title}' 삭제?`)) return
-                  await deleteStage(s.id)
-                  if (selStage?.id === s.id) setSelStage(null)
-                  await reloadStages()
-                  notify('스테이지 삭제됨')
-                },
-              }))}
+              items={stages.map((s) => {
+                const mtype = s.mission?.type ?? ''
+                const lines = mtype.split('\n').map((t) => t.trim())
+                const isBoss = lines.includes('boss_challenge') || s.slug.endsWith('-boss')
+                const isFinale = lines.includes('chapter_finale')
+                return {
+                  id: s.id,
+                  label: s.title,
+                  badge: isBoss ? '👑 보스' : isFinale ? '피날레' : undefined,
+                  badgeTone: (isBoss ? 'boss' : 'finale') as 'boss' | 'finale',
+                  active: selStage?.id === s.id && !editingOpening,
+                  onSelect: () => {
+                    if (!confirmDiscard()) return
+                    setEditingOpening(false)
+                    setSelStage(s)
+                  },
+                  onDelete: async () => {
+                    if (!confirm(`'${s.title}' 삭제?`)) return
+                    await deleteStage(s.id)
+                    if (selStage?.id === s.id) setSelStage(null)
+                    await reloadStages()
+                    notify('스테이지 삭제됨')
+                  },
+                }
+              })}
             />
           )}
 
@@ -704,6 +712,8 @@ type TreeItem = {
   active: boolean
   onSelect: () => void
   onDelete: () => void
+  badge?: string
+  badgeTone?: 'boss' | 'finale'
 }
 
 function TreeBlock({
@@ -768,6 +778,17 @@ function TreeBlock({
             >
               {it.label}
             </button>
+            {it.badge && (
+              <span
+                className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-bold leading-none ${
+                  it.badgeTone === 'boss'
+                    ? 'bg-red-500/25 text-red-200'
+                    : 'bg-white/10 text-white/45'
+                }`}
+              >
+                {it.badge}
+              </span>
+            )}
             <button className="btn-xs text-red-300" onClick={it.onDelete} title="삭제">
               ✕
             </button>

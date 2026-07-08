@@ -38,22 +38,44 @@ function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {
   return page.characters?.find((c) => c.position === pos)?.asset_key ?? ''
 }
 
+// PostgREST 기본 1000행 제한 회피 — 전량을 페이지네이션으로 가져온다.
+// (스테이지 751·페이지 3575개처럼 1000을 넘으면 잘려서 export가 누락됨)
+async function fetchAllRows<T>(table: 'stages' | 'pages'): Promise<T[]> {
+  const out: T[] = []
+  const size = 1000
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase!
+      .from(table)
+      .select('*')
+      .order('id')
+      .range(from, from + size - 1)
+    if (error) throw error
+    const batch = (data ?? []) as T[]
+    out.push(...batch)
+    if (batch.length < size) break
+  }
+  return out
+}
+
 async function fetchAll() {
   if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.')
-  const [pl, c, ch, st, pg] = await Promise.all([
+  // 행성/대륙/챕터는 소량 → 단건 조회. 스테이지/페이지는 1000 초과 가능 → 페이지네이션.
+  const [pl, c, ch] = await Promise.all([
     supabase.from('planets').select('*').order('order_index'),
     supabase.from('continents').select('*').order('order_index'),
     supabase.from('chapters').select('*').order('order_index'),
-    supabase.from('stages').select('*').order('order_index'),
-    supabase.from('pages').select('*'),
   ])
-  for (const r of [pl, c, ch, st, pg]) if (r.error) throw r.error
+  for (const r of [pl, c, ch]) if (r.error) throw r.error
+  const [stages, pages] = await Promise.all([
+    fetchAllRows<Stage>('stages'),
+    fetchAllRows<Page>('pages'),
+  ])
   return {
     planets: (pl.data ?? []) as Planet[],
     continents: (c.data ?? []) as Continent[],
     chapters: (ch.data ?? []) as Chapter[],
-    stages: (st.data ?? []) as Stage[],
-    pages: (pg.data ?? []) as Page[],
+    stages,
+    pages,
   }
 }
 

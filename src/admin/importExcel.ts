@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import type { CharacterLayer, Mission, Page } from '../lib/types'
 import {
   replacePages,
+  updateChapter,
   updateChapterOpening,
   upsertChapter,
   upsertContinent,
@@ -66,6 +67,13 @@ function slugify(s: string): string {
 // 제목 매칭 정규화 — 앞뒤/중복 공백·대소문자 차이로 중복 생성되지 않도록
 function norm(s: string): string {
   return s.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+// 챕터 제목의 'Ch.N' 숫자를 순서로 사용 (예: 'Ch.1 첫 무대' → 1). 없으면 null(뒤에 붙임).
+// → 챕터를 나중에 올려도 order_index가 제목 번호와 자동 정렬되게 한다.
+function chapterOrderFromTitle(title: string): number | null {
+  const m = title.match(/ch\.?\s*(\d+)/i)
+  return m ? Number(m[1]) : null
 }
 
 // ── 파싱: 엑셀 → ParsedStage[] + ParsedOpening[] (DB 쓰기 없음) ──
@@ -425,10 +433,10 @@ export async function applyStoryImport(
     contSlugs.add(x.slug)
     contMaxOrder = Math.max(contMaxOrder, x.order_index ?? 0)
   }
-  const chapByKey = new Map<string, { id: string }>() // contId title
+  const chapByKey = new Map<string, { id: string; order_index: number }>() // contId title
   const chapMaxOrder = new Map<string, number>() // contId -> max order
   for (const x of ch.data ?? []) {
-    chapByKey.set(`${x.continent_id} ${norm(x.title)}`, { id: x.id })
+    chapByKey.set(`${x.continent_id} ${norm(x.title)}`, { id: x.id, order_index: x.order_index ?? 0 })
     chapMaxOrder.set(x.continent_id, Math.max(chapMaxOrder.get(x.continent_id) ?? 0, x.order_index ?? 0))
   }
   const stageBySlug = new Map<string, { id: string }>()
@@ -441,6 +449,35 @@ export async function applyStoryImport(
     while (contSlugs.has(s)) s = `${base}-${i++}`
     contSlugs.add(s)
     return s
+  }
+
+  // 챕터 찾기/생성 + 제목 'Ch.N'에 맞춰 order_index 정렬(신규는 생성값, 기존은 다르면 갱신).
+  async function resolveChapter(
+    contId: string,
+    title: string,
+  ): Promise<{ id: string; order_index: number }> {
+    const key = `${contId} ${norm(title)}`
+    const want = chapterOrderFromTitle(title)
+    let chap = chapByKey.get(key)
+    if (!chap) {
+      const ord = want ?? (chapMaxOrder.get(contId) ?? 0) + 1
+      chapMaxOrder.set(contId, Math.max(chapMaxOrder.get(contId) ?? 0, ord))
+      const created = await upsertChapter({
+        continent_id: contId,
+        title,
+        slug: slugify(title),
+        order_index: ord,
+        is_free: true,
+      })
+      chap = { id: created.id, order_index: ord }
+      chapByKey.set(key, chap)
+      summary.chaptersCreated++
+    } else if (want != null && chap.order_index !== want) {
+      // 기존 챕터라도 제목 번호와 순서가 어긋나면 맞춘다 (예: 나중에 올려 뒤로 밀린 Ch.1)
+      await updateChapter(chap.id, { order_index: want })
+      chap.order_index = want
+    }
+    return chap
   }
 
   for (const ps of stages) {
@@ -471,23 +508,8 @@ export async function applyStoryImport(
       contByKey.set(contKey, cont)
       summary.continentsCreated++
     }
-    // 2) 챕터
-    const chapKey = `${cont.id} ${norm(ps.chapterTitle)}`
-    let chap = chapByKey.get(chapKey)
-    if (!chap) {
-      const ord = (chapMaxOrder.get(cont.id) ?? 0) + 1
-      chapMaxOrder.set(cont.id, ord)
-      const created = await upsertChapter({
-        continent_id: cont.id,
-        title: ps.chapterTitle,
-        slug: slugify(ps.chapterTitle),
-        order_index: ord,
-        is_free: true,
-      })
-      chap = { id: created.id }
-      chapByKey.set(chapKey, chap)
-      summary.chaptersCreated++
-    }
+    // 2) 챕터 (제목 'Ch.N'에 맞춰 order_index 자동 정렬)
+    const chap = await resolveChapter(cont.id, ps.chapterTitle)
     // 3) 스테이지 (slug 매칭)
     const existing = stageBySlug.get(ps.slug)
     const savedStage = await upsertStage({
@@ -547,23 +569,8 @@ export async function applyStoryImport(
       contByKey.set(contKey, cont)
       summary.continentsCreated++
     }
-    // 챕터
-    const chapKey = `${cont.id} ${norm(op.chapterTitle)}`
-    let chap = chapByKey.get(chapKey)
-    if (!chap) {
-      const ord = (chapMaxOrder.get(cont.id) ?? 0) + 1
-      chapMaxOrder.set(cont.id, ord)
-      const created = await upsertChapter({
-        continent_id: cont.id,
-        title: op.chapterTitle,
-        slug: slugify(op.chapterTitle),
-        order_index: ord,
-        is_free: true,
-      })
-      chap = { id: created.id }
-      chapByKey.set(chapKey, chap)
-      summary.chaptersCreated++
-    }
+    // 챕터 (제목 'Ch.N'에 맞춰 order_index 자동 정렬)
+    const chap = await resolveChapter(cont.id, op.chapterTitle)
     await updateChapterOpening(chap.id, op.slides)
     summary.openingsUpdated++
   }

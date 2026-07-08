@@ -76,6 +76,25 @@ function chapterOrderFromTitle(title: string): number | null {
   return m ? Number(m[1]) : null
 }
 
+// PostgREST 기본 1000행 제한 회피 — stages 전량을 페이지네이션으로 조회.
+// (스테이지가 1000을 넘으면 매칭 누락 → 기존 스테이지가 중복 생성되는 사고 방지)
+async function fetchAllStageRows(cols: string): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = []
+  const size = 1000
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase!
+      .from('stages')
+      .select(cols)
+      .order('id')
+      .range(from, from + size - 1)
+    if (error) throw error
+    const batch = (data ?? []) as unknown as Record<string, unknown>[]
+    out.push(...batch)
+    if (batch.length < size) break
+  }
+  return out
+}
+
 // ── 파싱: 엑셀 → ParsedStage[] + ParsedOpening[] (DB 쓰기 없음) ──
 export async function parseStoryExcel(
   file: File,
@@ -309,13 +328,13 @@ export async function previewStoryImport(
   openings: ParsedOpening[] = [],
 ): Promise<ImportDiff> {
   if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.')
-  const [pl, c, ch, st] = await Promise.all([
+  const [pl, c, ch] = await Promise.all([
     supabase.from('planets').select('id,title'),
     supabase.from('continents').select('id,title,planet_id'),
     supabase.from('chapters').select('id,title,continent_id'),
-    supabase.from('stages').select('slug'),
   ])
-  for (const r of [pl, c, ch, st]) if (r.error) throw r.error
+  for (const r of [pl, c, ch]) if (r.error) throw r.error
+  const stRows = await fetchAllStageRows('slug') // 1000 초과 대비 전량 조회
 
   // 기존 데이터를 '정규화 제목 경로' 키로 인덱싱 (신규 여부 판정용)
   const planetTitleById = new Map<string, string>()
@@ -331,7 +350,7 @@ export async function previewStoryImport(
     const ck = contKeyById.get(x.continent_id)
     if (ck) existChaps.add(`${ck}|${norm(x.title)}`)
   }
-  const existStages = new Set<string>((st.data ?? []).map((x) => x.slug))
+  const existStages = new Set<string>(stRows.map((x) => x.slug as string))
 
   const diff: ImportDiff = {
     planetsCreate: [],
@@ -398,13 +417,13 @@ export async function applyStoryImport(
   }
 
   // 기존 데이터 적재(매칭용)
-  const [pl, c, ch, st] = await Promise.all([
+  const [pl, c, ch] = await Promise.all([
     supabase.from('planets').select('id,slug,title,order_index').order('order_index'),
     supabase.from('continents').select('id,slug,title,planet_id,order_index'),
     supabase.from('chapters').select('id,title,continent_id,order_index'),
-    supabase.from('stages').select('id,slug,chapter_id'),
   ])
-  for (const r of [pl, c, ch, st]) if (r.error) throw r.error
+  for (const r of [pl, c, ch]) if (r.error) throw r.error
+  const stRows = await fetchAllStageRows('id,slug,chapter_id') // 1000 초과 대비 전량 조회
 
   // 행성: 제목으로 매칭(정규화), 없으면 생성
   const planetByTitle = new Map<string, { id: string }>()
@@ -440,7 +459,7 @@ export async function applyStoryImport(
     chapMaxOrder.set(x.continent_id, Math.max(chapMaxOrder.get(x.continent_id) ?? 0, x.order_index ?? 0))
   }
   const stageBySlug = new Map<string, { id: string }>()
-  for (const x of st.data ?? []) stageBySlug.set(x.slug, { id: x.id })
+  for (const x of stRows) stageBySlug.set(x.slug as string, { id: x.id as string })
 
   function uniqueContSlug(title: string): string {
     let base = slugify(title)

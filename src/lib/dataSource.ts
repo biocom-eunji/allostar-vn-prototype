@@ -4,6 +4,26 @@ import * as seed from './seedData'
 
 // 읽기 전용 데이터 소스. Supabase가 설정돼 있으면 거기서, 아니면 로컬 시드에서 읽는다.
 
+// PostgREST 기본 1000행 제한 회피 — stages/pages 전량을 페이지네이션으로 가져온다.
+// (콘텐츠가 1000행을 넘으면 뒤쪽 페이지가 누락돼 대사·화면이 사라진다)
+async function fetchAllRows(table: 'stages' | 'pages'): Promise<Record<string, unknown>[]> {
+  if (!supabase) return []
+  const size = 1000
+  const out: Record<string, unknown>[] = []
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .order('id')
+      .range(from, from + size - 1)
+    if (error) throw error
+    const batch = (data ?? []) as Record<string, unknown>[]
+    out.push(...batch)
+    if (batch.length < size) break
+  }
+  return out
+}
+
 async function fetchAll(): Promise<{
   planets: Planet[]
   continents: Continent[]
@@ -21,30 +41,28 @@ async function fetchAll(): Promise<{
     }
   }
   await loadAssetVersions() // 이미지 버전 로드(1회 캐시) → 유저앱도 교체 이미지 반영
-  const [pl, c, ch, st, pg] = await Promise.all([
+  const [pl, c, ch] = await Promise.all([
     supabase.from('planets').select('*').order('order_index'),
     supabase.from('continents').select('*').order('order_index'),
     supabase.from('chapters').select('*').order('order_index'),
-    supabase.from('stages').select('*').order('order_index'),
-    supabase.from('pages').select('*').order('phase').order('order_index'),
   ])
   if (pl.error) throw pl.error
   if (c.error) throw c.error
   if (ch.error) throw ch.error
-  if (st.error) throw st.error
-  if (pg.error) throw pg.error
+  // 스테이지/페이지는 1000행 초과 가능 → 전량 페이지네이션
+  const [stData, pgData] = await Promise.all([fetchAllRows('stages'), fetchAllRows('pages')])
   return {
     planets: (pl.data ?? []) as Planet[],
     continents: (c.data ?? []) as Continent[],
     // opening 컬럼이 아직 없을 수 있으므로 항상 배열로 정규화
     chapters: (ch.data ?? []).map((x) => ({ ...x, opening: x.opening ?? [] })) as Chapter[],
-    stages: (st.data ?? []) as Stage[],
+    stages: stData as unknown as Stage[],
     // speaker_is_user / ground_key 컬럼이 없을 수 있으므로 기본값 보정
-    pages: (pg.data ?? []).map((x) => ({
+    pages: pgData.map((x) => ({
       ...x,
       speaker_is_user: x.speaker_is_user ?? false,
       ground_key: x.ground_key ?? '',
-    })) as Page[],
+    })) as unknown as Page[],
   }
 }
 

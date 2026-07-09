@@ -3,9 +3,15 @@ import type { Mission } from '../lib/types'
 
 const isBoss = (m: Mission) => m.type.split('\n').some((t) => t.trim() === 'boss_challenge')
 
+// 종합 문진류(필수 강조 대상): 글로우=뷰티, 가이아=다이어트
+const SURVEY_TYPES = new Set(['beauty_survey', 'diet_survey'])
+
 // 미션 타입 → 사용자 화면 "~하러 가기" 문구. 미정의 타입은 폴백 처리.
 const ACTION_LABELS: Record<string, string> = {
   beauty_survey: '종합 문진 하러 가기',
+  diet_survey: '다이어트 종합 문진 하러 가기',
+  growth_stats_view: '성장 기록 보러 가기',
+  garden_tour_view: '정원 둘러보러 가기',
   meal_record: '식단 기록하러 가기',
   sleep_record: '잠 기록하러 가기',
   fasting_record: '공복 기록하러 가기',
@@ -76,7 +82,7 @@ export function MissionCard({ mission, onComplete }: { mission: Mission; onCompl
         {/* 할 일 리스트 — 콤보의 각 미션을 "~하러 가기"로. beauty_survey는 필수 강조 */}
         <ul className="mb-4 space-y-1.5">
           {tasks.map((t) => {
-            const must = t === 'beauty_survey'
+            const must = SURVEY_TYPES.has(t)
             return (
               <li
                 key={t}

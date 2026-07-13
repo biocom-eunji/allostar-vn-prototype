@@ -8,7 +8,7 @@ const SURVEY_TYPES = new Set(['beauty_survey', 'diet_survey'])
 
 // 미션 타입 → 사용자 화면 "~하러 가기" 문구. 미정의 타입은 폴백 처리.
 const ACTION_LABELS: Record<string, string> = {
-  beauty_survey: '종합 문진 하러 가기',
+  beauty_survey: '뷰티 종합 문진 하러 가기',
   diet_survey: '다이어트 종합 문진 하러 가기',
   growth_stats_view: '인벤토리 보러 가기',
   garden_tour_view: '홈 화면 둘러보러 가기',

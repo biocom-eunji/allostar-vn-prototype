@@ -51,8 +51,15 @@ export function MissionCard({ mission, onComplete }: { mission: Mission; onCompl
   const boss = isBoss(mission)
   const [result, setResult] = useState<'win' | 'lose' | null>(null)
 
-  // 콤보 구성(중복 제거, 빈 줄 제거)
-  const tasks = [...new Set(mission.type.split('\n').map((t) => t.trim()).filter(Boolean))]
+  // 콤보 구성 → 할 일 리스트. 같은 화면(=같은 문구)으로 매핑되는 type은 한 줄로 합침(탭 분리 없음).
+  const tasks: { label: string; must: boolean }[] = []
+  const seenLabels = new Set<string>()
+  for (const t of mission.type.split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const label = actionLabel(t)
+    if (seenLabels.has(label)) continue
+    seenLabels.add(label)
+    tasks.push({ label, must: SURVEY_TYPES.has(t) })
+  }
 
   function challenge(e: React.MouseEvent) {
     e.stopPropagation()
@@ -81,25 +88,22 @@ export function MissionCard({ mission, onComplete }: { mission: Mission; onCompl
 
         {/* 할 일 리스트 — 콤보의 각 미션을 "~하러 가기"로. beauty_survey는 필수 강조 */}
         <ul className="mb-4 space-y-1.5">
-          {tasks.map((t) => {
-            const must = SURVEY_TYPES.has(t)
-            return (
-              <li
-                key={t}
-                className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm ${
-                  must ? 'bg-brand/15 font-semibold text-brand' : 'bg-white/5 text-white/90'
-                }`}
-              >
-                <span className={must ? 'text-brand' : 'text-white/40'}>›</span>
-                <span className="flex-1">{actionLabel(t)}</span>
-                {must && (
-                  <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    필수
-                  </span>
-                )}
-              </li>
-            )
-          })}
+          {tasks.map((t) => (
+            <li
+              key={t.label}
+              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm ${
+                t.must ? 'bg-brand/15 font-semibold text-brand' : 'bg-white/5 text-white/90'
+              }`}
+            >
+              <span className={t.must ? 'text-brand' : 'text-white/40'}>›</span>
+              <span className="flex-1">{t.label}</span>
+              {t.must && (
+                <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  필수
+                </span>
+              )}
+            </li>
+          ))}
         </ul>
 
         {/* 일반 미션: CTA=즉시 달성 */}

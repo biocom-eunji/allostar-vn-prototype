@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { CharacterLayer, Mission, Page, StageBundle } from '../lib/types'
+import { toDisplaySpeaker, toDisplayText } from './nickname'
 
 export type FlowSection = 'intro' | 'mission' | 'outro' | 'end'
 
@@ -118,9 +119,10 @@ export function useStageFlow(bundle: StageBundle, initialSection?: FlowSection) 
     backgroundKey: view.backgroundKey,
     groundKey: view.groundKey,
     characters: view.characters,
-    speaker: currentPage?.speaker ?? null,
+    // 정본(Notion) → 목업 렌더 치환: 화자 '캐릭터' → '뭉이', 본문 '{닉네임}' → '뭉이'
+    speaker: toDisplaySpeaker(currentPage?.speaker ?? null),
     speakerIsUser: currentPage?.speaker_is_user ?? false,
-    line: currentPage?.lines[lineIndex] ?? '',
+    line: toDisplayText(currentPage?.lines[lineIndex] ?? ''),
     mission: section === 'mission' ? mission : null,
     emphasizeLine: isLastOutroLine,
     canTap: section === 'intro' || section === 'outro',

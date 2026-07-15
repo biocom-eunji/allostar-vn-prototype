@@ -69,6 +69,20 @@ function norm(s: string): string {
   return s.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
+// 미션 type 정규화 — 콤보 구분자를 줄바꿈으로 통일.
+// Notion은 쉼표로 쓴다("meal_record, diet_survey"). 앱/DB는 줄바꿈 기준으로 콤보를 쪼개므로
+// 쉼표를 그대로 넣으면 정의되지 않은 단일 미션이 되어 표시·판정이 깨진다.
+function normMissionType(raw: string): string {
+  return raw
+    .split(/[\n,]/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+// 체크박스 참값 — 엑셀('Y'/'Yes'), Notion CSV('Yes'), Notion API/MCP('__YES__') 모두 수용
+const TRUTHY = ['y', 'yes', 'true', 'o', '1', '__yes__', '사용자', '주인공']
+
 // 챕터 제목의 'Ch.N' 숫자를 순서로 사용 (예: 'Ch.1 첫 무대' → 1). 없으면 null(뒤에 붙임).
 // → 챕터를 나중에 올려도 order_index가 제목 번호와 자동 정렬되게 한다.
 function chapterOrderFromTitle(title: string): number | null {
@@ -266,7 +280,7 @@ export function parseAoa(aoa: unknown[][]): {
     }
 
     // 미션: 그 스테이지 행들 중 미션 값이 하나라도 있으면 구성, 없으면 null
-    const mType = str(first[C.mType])
+    const mType = normMissionType(str(first[C.mType])) // 쉼표 콤보 → 줄바꿈
     const mColor = str(first[C.mColor])
     const mLabel = str(first[C.mLabel])
     const mCta = str(first[C.mCta])
@@ -313,7 +327,7 @@ export function parseAoa(aoa: unknown[][]): {
         ground_key: str(r[C.ground]),
         characters,
         speaker,
-        speaker_is_user: ['y', 'yes', 'true', 'o', '1', '사용자', '주인공'].includes(userFlag),
+        speaker_is_user: TRUTHY.includes(userFlag),
         lines: str(r[C.lines])
           .split(/\r?\n/)
           .map((l) => l.trim())

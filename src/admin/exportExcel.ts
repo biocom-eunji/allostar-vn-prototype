@@ -8,30 +8,31 @@ export type ExportScope =
   | { kind: 'continent'; continentId: string }
   | { kind: 'chapter'; chapterId: string }
 
-// 컬럼 순서는 import(importExcel.ts)와 1:1 대응해야 한다.
+// 컬럼명 = Notion 「대사 스크립트(스테이지별)」 기준(정본).
+// import(importExcel.ts)는 이 이름 + 구 엑셀 이름을 별칭으로 모두 허용한다.
 const HEADERS = [
   '행성',
   '대륙',
   '챕터',
-  '스테이지 한글명',
-  '스테이지 영어명',
+  '스테이지명',
+  'slug',
   '순서',
   '구간',
-  '페이지 순서',
+  '페이지순서',
   '화자',
-  '대사',
-  '배경 이미지명',
-  '왼쪽 이미지명',
-  '가운데 이미지명',
-  '오른쪽 이미지명',
-  '미션 type',
-  '미션 label',
-  '미션 cta',
+  '대사', // 여러 줄 = 한 줄에 한 문장(줄바꿈 구분)
+  '배경이미지',
+  '좌이미지',
+  '중이미지',
+  '우이미지',
+  '미션type',
+  '미션label',
+  '미션cta',
   '사용자대사', // Y면 화자가 사용자(주인공) → 노란색
-  '대지 이미지명', // 페이지 바닥 이미지 (backgrounds 버킷 키)
-  '보스 클리어확률', // 보스전(type=boss_challenge) 클리어 확률 0~100
-  '보스 성공문구', // 보스 클리어 시 문구
-  '보스 실패문구', // 보스 실패 시 문구
+  '대지이미지', // 페이지 바닥 이미지 (backgrounds 버킷 키)
+  '보스클리어확률', // 보스전(type=boss_challenge) 클리어 확률 0~100
+  '보스성공문구', // 보스 클리어 시 문구
+  '보스실패문구', // 보스 실패 시 문구
 ]
 
 function charKey(page: Page, pos: 'left' | 'center' | 'right'): string {

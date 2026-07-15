@@ -113,38 +113,46 @@ export async function parseStoryExcel(
   const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
   if (aoa.length < 2) throw new Error('데이터 행이 없습니다(헤더만 있거나 빈 파일).')
 
-  // 헤더를 '컬럼명'으로 인식 (옛/새 양식 모두 허용 — 행성/대지 컬럼이 없어도 됨)
+  // 헤더를 '컬럼명'으로 인식.
+  // Notion 「대사 스크립트(스테이지별)」 컬럼명이 정본이고, 구(舊) 엑셀 양식도 별칭으로 계속 허용한다.
+  // (앞 이름부터 순서대로 찾아 첫 매칭 사용 → Notion CSV / 기존 엑셀 둘 다 그대로 업로드 가능)
   const header = aoa[0].map((c) => str(c))
-  const at = (name: string) => header.indexOf(name)
+  const at = (...names: string[]) => {
+    for (const n of names) {
+      const i = header.indexOf(n)
+      if (i >= 0) return i
+    }
+    return -1
+  }
   const C = {
     planet: at('행성'),
     continent: at('대륙'),
     chapter: at('챕터'),
-    stageTitle: at('스테이지 한글명'),
-    slug: at('스테이지 영어명'),
+    stageTitle: at('스테이지명', '스테이지 한글명'),
+    slug: at('slug', '스테이지 영어명'),
     stageOrder: at('순서'),
     phase: at('구간'),
-    pageOrder: at('페이지 순서'),
+    pageOrder: at('페이지순서', '페이지 순서'),
     speaker: at('화자'),
     lines: at('대사'),
-    bg: at('배경 이미지명'),
-    left: at('왼쪽 이미지명'),
-    center: at('가운데 이미지명'),
-    right: at('오른쪽 이미지명'),
-    mType: at('미션 type'),
-    mColor: at('미션 color'),
-    mLabel: at('미션 label'),
-    mCta: at('미션 cta'),
+    bg: at('배경이미지', '배경 이미지명'),
+    left: at('좌이미지', '왼쪽 이미지명'),
+    center: at('중이미지', '가운데 이미지명'),
+    right: at('우이미지', '오른쪽 이미지명'),
+    mType: at('미션type', '미션 type'),
+    mColor: at('미션color', '미션 color'),
+    mLabel: at('미션label', '미션 label'),
+    mCta: at('미션cta', '미션 cta'),
     userLine: at('사용자대사'),
-    ground: at('대지 이미지명'),
-    mClearRate: at('보스 클리어확률'),
-    mSuccess: at('보스 성공문구'),
-    mFail: at('보스 실패문구'),
+    ground: at('대지이미지', '대지 이미지명'),
+    mClearRate: at('보스클리어확률', '보스 클리어확률'),
+    mSuccess: at('보스성공문구', '보스 성공문구'),
+    mFail: at('보스실패문구', '보스 실패문구'),
   }
-  // 필수 컬럼만 있으면 OK (대륙/챕터/스테이지 영어명/구간/대사)
+  // 필수 컬럼만 있으면 OK (대륙/챕터/slug/구간/대사)
   if (C.continent < 0 || C.chapter < 0 || C.slug < 0 || C.phase < 0 || C.lines < 0) {
     throw new Error(
-      '엑셀 양식이 올바르지 않습니다. 대륙/챕터/스테이지 영어명/구간/대사 컬럼이 필요합니다.',
+      '양식이 올바르지 않습니다. 대륙/챕터/slug(스테이지 영어명)/구간/대사 컬럼이 필요합니다.',
     )
   }
 

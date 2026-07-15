@@ -698,6 +698,34 @@ function ExcelImport({
     }
   }
 
+  // Notion 「대사 스크립트」에서 직접 가져오기 → 엑셀과 동일한 미리보기(diff) → 적용
+  async function onNotion() {
+    setBusy(true)
+    try {
+      const rows: Record<string, unknown>[] = []
+      let cursor: string | null = null
+      do {
+        const r: Response = await fetch(`/api/notion${cursor ? `?cursor=${cursor}` : ''}`)
+        const j = await r.json()
+        if (!r.ok) throw new Error(j?.error || 'Notion 호출 실패')
+        rows.push(...(j.rows ?? []))
+        cursor = j.has_more ? j.next_cursor : null
+      } while (cursor)
+      const { parseNotionRows, previewStoryImport } = await import('../admin/importExcel')
+      const { stages, openings } = parseNotionRows(rows)
+      if (stages.length === 0 && openings.length === 0) {
+        onError('Notion에서 가져온 데이터가 없습니다.')
+        return
+      }
+      const diff = await previewStoryImport(stages, openings)
+      setPending({ stages, openings, diff })
+    } catch (e) {
+      onError(`Notion 가져오기 실패: ${errMsg(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function apply() {
     if (!pending) return
     setBusy(true)
@@ -719,6 +747,14 @@ function ExcelImport({
 
   return (
     <>
+      <button
+        className="btn-sm whitespace-nowrap disabled:opacity-50"
+        onClick={onNotion}
+        disabled={busy}
+        title="Notion 「대사 스크립트(스테이지별)」에서 직접 가져오기"
+      >
+        {busy && !pending ? '가져오는 중…' : '⇩ Notion'}
+      </button>
       <label className="btn-sm cursor-pointer whitespace-nowrap" title="다운로드 양식 그대로 업로드">
         {busy && !pending ? '분석 중…' : '⬆ 엑셀'}
         <input

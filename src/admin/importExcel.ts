@@ -112,7 +112,25 @@ export async function parseStoryExcel(
 
   const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
   if (aoa.length < 2) throw new Error('데이터 행이 없습니다(헤더만 있거나 빈 파일).')
+  return parseAoa(aoa)
+}
 
+// Notion 「대사 스크립트(스테이지별)」 행(속성명→값) → 공통 파서 입력으로 변환.
+// 헤더가 Notion 컬럼명이라도 parseAoa의 별칭 매핑이 그대로 처리한다.
+export function parseNotionRows(rows: Record<string, unknown>[]): ReturnType<typeof parseAoa> {
+  if (!rows.length) throw new Error('Notion에서 가져온 행이 없습니다.')
+  const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r))))
+  const aoa: unknown[][] = [cols, ...rows.map((r) => cols.map((c) => r[c] ?? ''))]
+  return parseAoa(aoa)
+}
+
+// 행 배열(0행=헤더) → ParsedStage/ParsedOpening. 엑셀·Notion 공통 파서.
+export function parseAoa(aoa: unknown[][]): {
+  stages: ParsedStage[]
+  openings: ParsedOpening[]
+  totalPages: number
+  totalSlides: number
+} {
   // 헤더를 '컬럼명'으로 인식.
   // Notion 「대사 스크립트(스테이지별)」 컬럼명이 정본이고, 구(舊) 엑셀 양식도 별칭으로 계속 허용한다.
   // (앞 이름부터 순서대로 찾아 첫 매칭 사용 → Notion CSV / 기존 엑셀 둘 다 그대로 업로드 가능)

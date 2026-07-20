@@ -284,10 +284,13 @@ export function parseAoa(aoa: unknown[][]): {
     const mColor = str(first[C.mColor])
     const mLabel = str(first[C.mLabel])
     const mCta = str(first[C.mCta])
-    // 보스 전용 필드 (컬럼이 없으면 at()가 -1 → C.m*가 undefined 인덱스 접근으로 '' 처리)
-    const mClearRaw = C.mClearRate >= 0 ? str(first[C.mClearRate]) : ''
-    const mSuccess = C.mSuccess >= 0 ? str(first[C.mSuccess]) : ''
-    const mFail = C.mFail >= 0 ? str(first[C.mFail]) : ''
+    // 보스 전용 필드 — first가 아니라 스테이지 행 중 값이 있는 행에서 읽는다(행 순서 무관).
+    // 보스 3컬럼이 진입p1이 아닌 대사 행에 있어도 누락 없이 반영된다.
+    // (컬럼이 없으면 at()가 -1 → C.m*가 undefined 인덱스 접근으로 '' 처리)
+    const bossRow = (C.mClearRate >= 0 && rows.find((r) => str(r[C.mClearRate]))) || first
+    const mClearRaw = C.mClearRate >= 0 ? str(bossRow[C.mClearRate]) : ''
+    const mSuccess = C.mSuccess >= 0 ? str(bossRow[C.mSuccess]) : ''
+    const mFail = C.mFail >= 0 ? str(bossRow[C.mFail]) : ''
     const isBoss = mType.split('\n').some((t) => t.trim() === 'boss_challenge')
     const mission: Mission | null =
       mType || mLabel || mCta || mColor

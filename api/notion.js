@@ -12,7 +12,8 @@
 //   GET /api/notion?cursor=... → 다음 페이지
 
 // 정본 = 「대사 스크립트 (스테이지별)」 재구축 DB (앱 기획 프로젝트 > 서비스 기획 파트)
-const DEFAULT_DB_ID = '76e55f61-5047-43ca-a803-c35d087b9f13'
+// 2026-07-20 미션label 1:1 재구축으로 DB 재생성 → 새 database id로 교체
+const DEFAULT_DB_ID = '6766d320-8ac1-4b85-b03a-fdecd1479509'
 
 // Notion 속성 → 평문 값 (엑셀 셀과 동일한 형태로 맞춘다)
 function plain(prop) {

@@ -11,7 +11,8 @@
 //   GET /api/notion            → { rows, next_cursor, has_more }
 //   GET /api/notion?cursor=... → 다음 페이지
 
-const DEFAULT_DB_ID = 'aef7eb1d-468d-486a-9633-0a1f639561a9'
+// 정본 = 「대사 스크립트 (스테이지별)」 재구축 DB (앱 기획 프로젝트 > 서비스 기획 파트)
+const DEFAULT_DB_ID = '76e55f61-5047-43ca-a803-c35d087b9f13'
 
 // Notion 속성 → 평문 값 (엑셀 셀과 동일한 형태로 맞춘다)
 function plain(prop) {

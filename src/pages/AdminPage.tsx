@@ -755,11 +755,11 @@ function ExcelImport({
       >
         {busy && !pending ? '가져오는 중…' : '⇩ Notion'}
       </button>
-      <label className="btn-sm cursor-pointer whitespace-nowrap" title="다운로드 양식 그대로 업로드">
-        {busy && !pending ? '분석 중…' : '⬆ 엑셀'}
+      <label className="btn-sm cursor-pointer whitespace-nowrap" title="엑셀(.xlsx) 또는 Notion 내보내기 CSV 업로드">
+        {busy && !pending ? '분석 중…' : '⬆ 엑셀/CSV'}
         <input
           type="file"
-          accept=".xlsx,.xls"
+          accept=".xlsx,.xls,.csv,text/csv"
           className="hidden"
           disabled={busy}
           onChange={(e) => {
